@@ -58,7 +58,7 @@ select
   type,
   reserved,
   server_farm_id,
-  target_swap_slot
+  target_swap_slot,
   enabled
 from
   azure_app_service_function_app_slot
