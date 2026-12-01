@@ -97,7 +97,7 @@ func appServiceSlotColumns() []*plugin.Column {
 			Name:        "last_modified_time_utc",
 			Description: "Last time the app was modified, in UTC.",
 			Type:        proto.ColumnType_TIMESTAMP,
-			Transform:   transform.FromField("SiteProperties.LastModifiedTimeUtc.TIme"),
+			Transform:   transform.FromField("SiteProperties.LastModifiedTimeUtc.Time"),
 		},
 		{
 			Name:        "repository_site_name",
