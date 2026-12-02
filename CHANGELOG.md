@@ -1,3 +1,20 @@
+## v1.19.0 [2026-12-02]
+
+_Deprecations_
+
+- Deprecated the `azure_security_center_sub_assessment` table, as Microsoft retired the sub-assessments API on July 31, 2026. Queries against the table now return an error. Please use the [azure_security_center_assessment](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_security_center_assessment) table instead, which returns Defender for Cloud's individual recommendations. The table will be removed in the next major version.
+
+_What's new?_
+
+- New tables added
+  - [azure_app_service_function_app_slot](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_app_service_function_app_slot) ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_policy_assignment`, `azure_policy_definition`, `azure_security_center_auto_provisioning`, `azure_security_center_automation`, `azure_security_center_jit_network_access_policy`, `azure_security_center_setting` and `azure_security_center_subscription_pricing` tables to return an error when an API call fails, such as for missing permissions or a subscription that can't be accessed, instead of returning zero rows. These errors can be ignored with the `ignore_error_codes` config argument. Getting a resource that does not exist still returns no rows. ([#1037](https://github.com/turbot/steampipe-plugin-azure/pull/1037)) (Thanks [@jangjaelee](https://github.com/jangjaelee) for the contribution!)
+- Fixed the `azure_app_service_web_app_slot` table to return slots after the first page, to no longer return function app slots when getting a slot by name, and to return data in the `last_modified_time_utc` column. ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+- Fixed the `azure_app_service_function_app` table failing with a panic when a site has no `kind`. ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
 ## v1.18.0 [2026-11-24]
 
 _Enhancements_
