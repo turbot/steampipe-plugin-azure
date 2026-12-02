@@ -23,6 +23,9 @@ func tableAzureSecurityCenterPricing(_ context.Context) *plugin.Table {
 				"service": "Microsoft.Security",
 				"action":  "pricings/read",
 			},
+			IgnoreConfig: &plugin.IgnoreConfig{
+				ShouldIgnoreErrorFunc: isNotFoundError([]string{"ResourceNotFound", "ResourceGroupNotFound", "400", "404"}),
+			},
 		},
 		List: &plugin.ListConfig{
 			Hydrate: listSecurityCenterPricings,

@@ -23,6 +23,9 @@ func tableAzureSecurityCenterAutoProvisioning(_ context.Context) *plugin.Table {
 				"service": "Microsoft.Security",
 				"action":  "autoProvisioningSettings/read",
 			},
+			IgnoreConfig: &plugin.IgnoreConfig{
+				ShouldIgnoreErrorFunc: isNotFoundError([]string{"ResourceNotFound", "ResourceGroupNotFound", "404"}),
+			},
 		},
 		List: &plugin.ListConfig{
 			Hydrate: listSecurityCenterAutoProvisioning,

@@ -23,6 +23,9 @@ func tableAzureSecurityCenterAutomation(_ context.Context) *plugin.Table {
 				"service": "Microsoft.Security",
 				"action":  "automations/read",
 			},
+			IgnoreConfig: &plugin.IgnoreConfig{
+				ShouldIgnoreErrorFunc: isNotFoundError([]string{"ResourceNotFound", "ResourceGroupNotFound", "404"}),
+			},
 		},
 		List: &plugin.ListConfig{
 			Hydrate: listSecurityCenterAutomations,
