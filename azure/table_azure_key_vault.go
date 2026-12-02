@@ -2,9 +2,8 @@ package azure
 
 import (
 	"context"
-	"strings"
 
-	"github.com/Azure/azure-sdk-for-go/profiles/latest/keyvault/mgmt/keyvault"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/monitor/armmonitor"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
@@ -61,7 +60,6 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "vault_uri",
 				Description: "Contains URI of the vault for performing operations on keys and secrets.",
 				Type:        proto.ColumnType_STRING,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.VaultURI"),
 			},
 			{
@@ -73,14 +71,12 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "create_mode",
 				Description: "The vault's create mode to indicate whether the vault need to be recovered or not. Possible values include: 'default', 'recover'.",
 				Type:        proto.ColumnType_STRING,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.CreateMode"),
 			},
 			{
 				Name:        "enabled_for_deployment",
 				Description: "Indicates whether Azure Virtual Machines are permitted to retrieve certificates stored as secrets from the key vault.",
 				Type:        proto.ColumnType_BOOL,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.EnabledForDeployment"),
 				Default:     false,
 			},
@@ -88,7 +84,6 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "enabled_for_disk_encryption",
 				Description: "Indicates whether Azure Disk Encryption is permitted to retrieve secrets from the vault and unwrap keys.",
 				Type:        proto.ColumnType_BOOL,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.EnabledForDiskEncryption"),
 				Default:     false,
 			},
@@ -96,7 +91,6 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "enabled_for_template_deployment",
 				Description: "Indicates whether Azure Resource Manager is permitted to retrieve secrets from the key vault.",
 				Type:        proto.ColumnType_BOOL,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.EnabledForTemplateDeployment"),
 				Default:     false,
 			},
@@ -104,7 +98,6 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "enable_rbac_authorization",
 				Description: "Property that controls how data actions are authorized.",
 				Type:        proto.ColumnType_BOOL,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.EnableRbacAuthorization"),
 				Default:     false,
 			},
@@ -112,7 +105,6 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "purge_protection_enabled",
 				Description: "Indicates whether protection against purge is enabled for this vault.",
 				Type:        proto.ColumnType_BOOL,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.EnablePurgeProtection"),
 				Default:     false,
 			},
@@ -120,42 +112,36 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "soft_delete_enabled",
 				Description: "Indicates whether the 'soft delete' functionality is enabled for this key vault.",
 				Type:        proto.ColumnType_BOOL,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.EnableSoftDelete"),
 			},
 			{
 				Name:        "soft_delete_retention_in_days",
 				Description: "Contains softDelete data retention days.",
 				Type:        proto.ColumnType_INT,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.SoftDeleteRetentionInDays"),
 			},
 			{
 				Name:        "sku_family",
 				Description: "Contains SKU family name.",
 				Type:        proto.ColumnType_STRING,
-				Hydrate:     getKeyVault,
-				Transform:   transform.FromField("Properties.Sku.Family"),
+				Transform:   transform.FromField("Properties.SKU.Family"),
 			},
 			{
 				Name:        "sku_name",
 				Description: "SKU name to specify whether the key vault is a standard vault or a premium vault.",
 				Type:        proto.ColumnType_STRING,
-				Hydrate:     getKeyVault,
-				Transform:   transform.FromField("Properties.Sku.Name").Transform(transform.ToString),
+				Transform:   transform.FromField("Properties.SKU.Name"),
 			},
 			{
 				Name:        "tenant_id",
 				Description: "The Azure Active Directory tenant ID that should be used for authenticating requests to the key vault.",
 				Type:        proto.ColumnType_STRING,
-				Hydrate:     getKeyVault,
 				Transform:   transform.FromField("Properties.TenantID").Transform(transform.ToString),
 			},
 			{
 				Name:        "access_policies",
 				Description: "A list of 0 to 1024 identities that have access to the key vault.",
 				Type:        proto.ColumnType_JSON,
-				Hydrate:     getKeyVault,
 				Transform:   transform.From(extractKeyVaultAccessPolicies),
 			},
 			{
@@ -169,14 +155,12 @@ func tableAzureKeyVault(_ context.Context) *plugin.Table {
 				Name:        "network_acls",
 				Description: "Rules governing the accessibility of the key vault from specific network locations.",
 				Type:        proto.ColumnType_JSON,
-				Hydrate:     getKeyVault,
-				Transform:   transform.FromField("Properties.NetworkAcls"),
+				Transform:   transform.FromField("Properties.NetworkACLs"),
 			},
 			{
 				Name:        "private_endpoint_connections",
 				Description: "List of private endpoint connections associated with the key vault.",
 				Type:        proto.ColumnType_JSON,
-				Hydrate:     getKeyVault,
 				Transform:   transform.From(extractKeyVaultPrivateEndpointConnections),
 			},
 
@@ -226,42 +210,33 @@ type PrivateEndpointConnectionInfo struct {
 
 //// LIST FUNCTION
 
+// listKeyVaults streams every vault of the subscription with its full properties, so the
+// columns need no per-vault Get. It is also the parent hydrate of the key, key version,
+// secret and certificate tables.
 func listKeyVaults(ctx context.Context, d *plugin.QueryData, _ *plugin.HydrateData) (interface{}, error) {
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault.listKeyVaults", "session_error", err)
 		return nil, err
 	}
-	subscriptionID := session.SubscriptionID
 
-	keyVaultClient := keyvault.NewVaultsClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	keyVaultClient.Authorizer = session.Authorizer
-	maxResults := int32(100)
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &keyVaultClient, d.Connection)
-
-	result, err := keyVaultClient.List(ctx, &maxResults)
+	client, err := armkeyvault.NewVaultsClient(session.SubscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault.listKeyVaults", "client_error", err)
 		return nil, err
 	}
-	for _, vault := range result.Values() {
-		d.StreamListItem(ctx, vault)
-		// Check if context has been cancelled or if the limit has been hit (if specified)
-		// if there is a limit, it will return the number of rows required to reach this limit
-		if d.RowsRemaining(ctx) == 0 {
-			return nil, nil
-		}
-	}
 
-	for result.NotDone() {
+	pager := client.NewListBySubscriptionPager(nil)
+	for pager.More() {
 		// Wait for rate limiting
 		d.WaitForListRateLimit(ctx)
 
-		err = result.NextWithContext(ctx)
+		page, err := pager.NextPage(ctx)
 		if err != nil {
+			plugin.Logger(ctx).Error("azure_key_vault.listKeyVaults", "api_error", err)
 			return nil, err
 		}
-		for _, vault := range result.Values() {
+		for _, vault := range page.Value {
 			d.StreamListItem(ctx, vault)
 			// Check if context has been cancelled or if the limit has been hit (if specified)
 			// if there is a limit, it will return the number of rows required to reach this limit
@@ -269,10 +244,9 @@ func listKeyVaults(ctx context.Context, d *plugin.QueryData, _ *plugin.HydrateDa
 				return nil, nil
 			}
 		}
-
 	}
 
-	return nil, err
+	return nil, nil
 }
 
 //// HYDRATE FUNCTIONS
@@ -280,30 +254,27 @@ func listKeyVaults(ctx context.Context, d *plugin.QueryData, _ *plugin.HydrateDa
 func getKeyVault(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	plugin.Logger(ctx).Trace("getKeyVault")
 
-	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	name := d.EqualsQualString("name")
+	resourceGroup := d.EqualsQualString("resource_group")
+
+	// Return nil, if no input provide
+	if name == "" || resourceGroup == "" {
+		return nil, nil
+	}
+
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault.getKeyVault", "session_error", err)
 		return nil, err
 	}
-	subscriptionID := session.SubscriptionID
 
-	var name, resourceGroup string
-	if h.Item != nil {
-		data := h.Item.(keyvault.Resource)
-		name = *data.Name
-		resourceGroup = strings.Split(*data.ID, "/")[4]
-	} else {
-		name = d.EqualsQuals["name"].GetStringValue()
-		resourceGroup = d.EqualsQuals["resource_group"].GetStringValue()
+	client, err := armkeyvault.NewVaultsClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault.getKeyVault", "client_error", err)
+		return nil, err
 	}
 
-	client := keyvault.NewVaultsClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
-
-	op, err := client.Get(ctx, resourceGroup, name)
+	op, err := client.Get(ctx, resourceGroup, name, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +282,7 @@ func getKeyVault(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData
 	// In some cases resource does not give any notFound error
 	// instead of notFound error, it returns empty data
 	if op.ID != nil {
-		return op, nil
+		return &op.Vault, nil
 	}
 
 	return nil, nil
@@ -368,30 +339,30 @@ func listKmsKeyVaultDiagnosticSettings(ctx context.Context, d *plugin.QueryData,
 //// TRANSFORM FUNCTIONS
 
 func extractKeyVaultPrivateEndpointConnections(ctx context.Context, d *transform.TransformData) (interface{}, error) {
-	vault := d.HydrateItem.(keyvault.Vault)
+	vault := d.HydrateItem.(*armkeyvault.Vault)
 	plugin.Logger(ctx).Trace("extractKeyVaultPrivateEndpointConnections")
 	var privateEndpointDetails []PrivateEndpointConnectionInfo
 	var privateEndpoint PrivateEndpointConnectionInfo
-	if vault.Properties.PrivateEndpointConnections != nil {
-		for _, connection := range *vault.Properties.PrivateEndpointConnections {
+	if vault.Properties != nil && vault.Properties.PrivateEndpointConnections != nil {
+		for _, connection := range vault.Properties.PrivateEndpointConnections {
 			// Below checks are required for handling invalid memory address or nil pointer dereference error
-			if connection.PrivateEndpointConnectionProperties != nil {
-				if connection.PrivateEndpoint != nil {
-					privateEndpoint.PrivateEndpointId = *connection.PrivateEndpoint.ID
+			if connection != nil && connection.Properties != nil {
+				if connection.Properties.PrivateEndpoint != nil && connection.Properties.PrivateEndpoint.ID != nil {
+					privateEndpoint.PrivateEndpointId = *connection.Properties.PrivateEndpoint.ID
 				}
-				if connection.PrivateLinkServiceConnectionState != nil {
-					if connection.PrivateLinkServiceConnectionState.ActionsRequired != "" {
-						privateEndpoint.PrivateLinkServiceConnectionStateActionRequired = string(connection.PrivateLinkServiceConnectionState.ActionsRequired)
+				if state := connection.Properties.PrivateLinkServiceConnectionState; state != nil {
+					if state.ActionsRequired != nil && *state.ActionsRequired != "" {
+						privateEndpoint.PrivateLinkServiceConnectionStateActionRequired = string(*state.ActionsRequired)
 					}
-					if connection.PrivateLinkServiceConnectionState.Description != nil {
-						privateEndpoint.PrivateLinkServiceConnectionStateDescription = *connection.PrivateLinkServiceConnectionState.Description
+					if state.Description != nil {
+						privateEndpoint.PrivateLinkServiceConnectionStateDescription = *state.Description
 					}
-					if connection.PrivateLinkServiceConnectionState.Status != "" {
-						privateEndpoint.PrivateLinkServiceConnectionStateStatus = string(connection.PrivateLinkServiceConnectionState.Status)
+					if state.Status != nil && *state.Status != "" {
+						privateEndpoint.PrivateLinkServiceConnectionStateStatus = string(*state.Status)
 					}
 				}
-				if connection.ProvisioningState != "" {
-					privateEndpoint.ProvisioningState = string(connection.ProvisioningState)
+				if connection.Properties.ProvisioningState != nil && *connection.Properties.ProvisioningState != "" {
+					privateEndpoint.ProvisioningState = string(*connection.Properties.ProvisioningState)
 				}
 			}
 			privateEndpointDetails = append(privateEndpointDetails, privateEndpoint)
@@ -403,11 +374,14 @@ func extractKeyVaultPrivateEndpointConnections(ctx context.Context, d *transform
 
 // If we return the API response directly, the output will not provide the properties of AccessPolicies
 func extractKeyVaultAccessPolicies(ctx context.Context, d *transform.TransformData) (interface{}, error) {
-	vault := d.HydrateItem.(keyvault.Vault)
+	vault := d.HydrateItem.(*armkeyvault.Vault)
 	var policies []map[string]interface{}
 
-	if vault.Properties.AccessPolicies != nil {
-		for _, i := range *vault.Properties.AccessPolicies {
+	if vault.Properties != nil && vault.Properties.AccessPolicies != nil {
+		for _, i := range vault.Properties.AccessPolicies {
+			if i == nil {
+				continue
+			}
 			objectMap := make(map[string]interface{})
 			if i.TenantID != nil {
 				objectMap["tenantId"] = i.TenantID
@@ -441,9 +415,9 @@ func extractKeyVaultAccessPolicies(ctx context.Context, d *transform.TransformDa
 
 func getKeyVaultID(item interface{}) string {
 	switch item := item.(type) {
-	case keyvault.Vault:
+	case *armkeyvault.Vault:
 		return *item.ID
-	case keyvault.Resource:
+	case armkeyvault.Vault:
 		return *item.ID
 	}
 	return ""

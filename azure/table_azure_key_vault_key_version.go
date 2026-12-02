@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Azure/azure-sdk-for-go/profiles/latest/keyvault/mgmt/keyvault"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 
@@ -77,52 +77,52 @@ func tableAzureKeyVaultKeyVersion(_ context.Context) *plugin.Table {
 				Name:        "enabled",
 				Description: "Indicates whether the key version is enabled, or not.",
 				Type:        proto.ColumnType_BOOL,
-				Transform:   transform.FromField("KeyProperties.Attributes.Enabled"),
+				Transform:   transform.FromField("Properties.Attributes.Enabled"),
 			},
 			{
 				Name:        "key_type",
 				Description: "The type of the key. Possible values are: 'EC', 'ECHSM', 'RSA', 'RSAHSM'.",
 				Type:        proto.ColumnType_STRING,
 				Hydrate:     getKeyVaultKeyVersion,
-				Transform:   transform.FromField("KeyProperties.Kty").Transform(transform.ToString),
+				Transform:   transform.FromField("Properties.Kty"),
 			},
 			{
 				Name:        "created_at",
 				Description: "Specifies the time when the key version is created.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.Created").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.Created").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "curve_name",
 				Description: "The elliptic curve name. Possible values are: 'P256', 'P384', 'P521', 'P256K'.",
 				Type:        proto.ColumnType_STRING,
 				Hydrate:     getKeyVaultKeyVersion,
-				Transform:   transform.FromField("KeyProperties.CurveName").Transform(transform.ToString),
+				Transform:   transform.FromField("Properties.CurveName"),
 			},
 			{
 				Name:        "expires_at",
 				Description: "Specifies the time when the key version wil expire.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.Expires").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.Expires").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "key_size",
 				Description: "The key size in bits.",
 				Type:        proto.ColumnType_INT,
 				Hydrate:     getKeyVaultKeyVersion,
-				Transform:   transform.FromField("KeyProperties.KeySize"),
+				Transform:   transform.FromField("Properties.KeySize"),
 			},
 			{
 				Name:        "key_uri",
 				Description: "The URI to retrieve the current version of the key.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("KeyProperties.KeyURI"),
+				Transform:   transform.FromField("Properties.KeyURI"),
 			},
 			{
 				Name:        "key_uri_with_version",
 				Description: "The URI to retrieve the specific version of the key.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("KeyProperties.KeyURIWithVersion"),
+				Transform:   transform.FromField("Properties.KeyURIWithVersion"),
 			},
 			{
 				Name:        "location",
@@ -133,13 +133,13 @@ func tableAzureKeyVaultKeyVersion(_ context.Context) *plugin.Table {
 				Name:        "not_before",
 				Description: "Specifies the time before which the key version is not usable.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.NotBefore").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.NotBefore").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "recovery_level",
 				Description: "The deletion recovery level currently in effect for the object. If it contains 'Purgeable', then the object can be permanently deleted by a privileged user; otherwise, only the system can purge the object at the end of the retention interval.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("KeyProperties.Attributes.RecoveryLevel").Transform(transform.ToString),
+				Transform:   transform.FromField("Properties.Attributes.RecoveryLevel"),
 			},
 			{
 				Name:        "type",
@@ -150,14 +150,14 @@ func tableAzureKeyVaultKeyVersion(_ context.Context) *plugin.Table {
 				Name:        "updated_at",
 				Description: "Specifies the time when the key was last updated.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.Updated").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.Updated").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "key_ops",
 				Description: "A list of key operations.",
 				Type:        proto.ColumnType_JSON,
 				Hydrate:     getKeyVaultKeyVersion,
-				Transform:   transform.FromField("KeyProperties.KeyOps"),
+				Transform:   transform.FromField("Properties.KeyOps"),
 			},
 
 			// Steampipe standard columns
@@ -200,51 +200,44 @@ func tableAzureKeyVaultKeyVersion(_ context.Context) *plugin.Table {
 
 func listKeyVaultKeyVersions(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	// Get the details of key
-	vault := h.Item.(keyvault.Resource)
+	vault := h.Item.(*armkeyvault.Vault)
+	resourceGroup := strings.Split(*vault.ID, "/")[4]
 
 	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
 		plugin.Logger(ctx).Error("azure_key_vault_key_version.listKeyVaultKeyVersions", "session_error", err)
 		return nil, err
 	}
-	subscriptionID := session.SubscriptionID
-	resourceGroup := strings.Split(*vault.ID, "/")[4]
 
-	client := keyvault.NewKeysClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
-
-	var keys []keyvault.Key
-	result, err := client.List(ctx, resourceGroup, *vault.Name)
+	client, err := armkeyvault.NewKeysClient(session.SubscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
-		plugin.Logger(ctx).Error("azure_key_vault_key_version.listKeyVaultKeyVersions", "api_error", err)
+		plugin.Logger(ctx).Error("azure_key_vault_key_version.listKeyVaultKeyVersions", "client_error", err)
 		return nil, err
 	}
-	keys = append(keys, result.Values()...)
 
-	for result.NotDone() {
+	var keys []*armkeyvault.Key
+	pager := client.NewListPager(resourceGroup, *vault.Name, nil)
+	for pager.More() {
 		// Wait for rate limiting
 		d.WaitForListRateLimit(ctx)
 
-		err = result.NextWithContext(ctx)
+		page, err := pager.NextPage(ctx)
 		if err != nil {
+			plugin.Logger(ctx).Error("azure_key_vault_key_version.listKeyVaultKeyVersions", "api_error", err)
 			return nil, err
 		}
-
-		keys = append(keys, result.Values()...)
+		keys = append(keys, page.Value...)
 	}
 
 	var wg sync.WaitGroup
-	keyVersionCh := make(chan []keyvault.Key, len(keys))
+	keyVersionCh := make(chan []*armkeyvault.Key, len(keys))
 	errorCh := make(chan error, len(keys))
 
 	// Iterating all the available keys
 	for _, item := range keys {
 		wg.Add(1)
-		go getRowDataForKeyVersionAsync(ctx, d, h, item, &wg, keyVersionCh, errorCh)
+		go getRowDataForKeyVersionAsync(ctx, d, h, client, item, &wg, keyVersionCh, errorCh)
 	}
 
 	// wait for all executions to be processed
@@ -267,13 +260,13 @@ func listKeyVaultKeyVersions(ctx context.Context, d *plugin.QueryData, h *plugin
 		}
 	}
 
-	return nil, err
+	return nil, nil
 }
 
-func getRowDataForKeyVersionAsync(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData, key keyvault.Key, wg *sync.WaitGroup, keyVersionCh chan []keyvault.Key, errorCh chan error) {
+func getRowDataForKeyVersionAsync(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData, client *armkeyvault.KeysClient, key *armkeyvault.Key, wg *sync.WaitGroup, keyVersionCh chan []*armkeyvault.Key, errorCh chan error) {
 	defer wg.Done()
 
-	rowData, err := getRowDataForKeyVersion(ctx, d, h, key)
+	rowData, err := getRowDataForKeyVersion(ctx, d, h, client, key)
 	if err != nil {
 		errorCh <- err
 	} else if rowData != nil {
@@ -281,44 +274,25 @@ func getRowDataForKeyVersionAsync(ctx context.Context, d *plugin.QueryData, h *p
 	}
 }
 
-func getRowDataForKeyVersion(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData, key keyvault.Key) ([]keyvault.Key, error) {
-	vault := h.Item.(keyvault.Resource)
+func getRowDataForKeyVersion(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData, client *armkeyvault.KeysClient, key *armkeyvault.Key) ([]*armkeyvault.Key, error) {
+	vault := h.Item.(*armkeyvault.Vault)
 	keyName := d.EqualsQuals["key_name"].GetStringValue()
-	var items []keyvault.Key
+	var items []*armkeyvault.Key
 
 	if keyName != "" && keyName != *key.Name {
 		return items, nil
 	}
 
-	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
-	if err != nil {
-		plugin.Logger(ctx).Error("azure_key_vault_key_version.getRowDataForKeyVersion", "session_error", err)
-		return nil, err
-	}
-	subscriptionID := session.SubscriptionID
 	resourceGroup := strings.Split(*vault.ID, "/")[4]
 
-	client := keyvault.NewKeysClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
-
-	op, err := client.ListVersions(ctx, resourceGroup, *vault.Name, *key.Name)
-	if err != nil {
-		plugin.Logger(ctx).Error("azure_key_vault_key_version.getRowDataForKeyVersion", "api_error", err)
-		return nil, err
-	}
-
-	items = append(items, op.Values()...)
-	for op.NotDone() {
-		err = op.NextWithContext(ctx)
+	pager := client.NewListVersionsPager(resourceGroup, *vault.Name, *key.Name, nil)
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
 		if err != nil {
+			plugin.Logger(ctx).Error("azure_key_vault_key_version.getRowDataForKeyVersion", "api_error", err)
 			return nil, err
 		}
-
-		items = append(items, op.Values()...)
+		items = append(items, page.Value...)
 	}
 
 	return items, nil
@@ -328,7 +302,7 @@ func getRowDataForKeyVersion(ctx context.Context, d *plugin.QueryData, h *plugin
 
 func getKeyVaultKeyVersion(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	var vaultName, name, resourceGroup, keyVersion string
-	data := h.Item.(keyvault.Key)
+	data := h.Item.(*armkeyvault.Key)
 	splitID := strings.Split(*data.ID, "/")
 	vaultName = splitID[8]
 	name = splitID[10]
@@ -336,20 +310,19 @@ func getKeyVaultKeyVersion(ctx context.Context, d *plugin.QueryData, h *plugin.H
 	keyVersion = *data.Name
 
 	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	session, err := GetNewSessionUpdated(ctx, d)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_key_version.getKeyVaultKeyVersion", "session_error", err)
+		return nil, err
+	}
+
+	client, err := armkeyvault.NewKeysClient(session.SubscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
 		plugin.Logger(ctx).Error("azure_key_vault_key_version.getKeyVaultKeyVersion", "client_error", err)
 		return nil, err
 	}
-	subscriptionID := session.SubscriptionID
 
-	client := keyvault.NewKeysClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
-
-	op, err := client.GetVersion(ctx, resourceGroup, vaultName, name, keyVersion)
+	op, err := client.GetVersion(ctx, resourceGroup, vaultName, name, keyVersion, nil)
 	if err != nil {
 		plugin.Logger(ctx).Error("azure_key_vault_key_version.getKeyVaultKeyVersion", "api_error", err)
 		return nil, err
@@ -358,7 +331,7 @@ func getKeyVaultKeyVersion(ctx context.Context, d *plugin.QueryData, h *plugin.H
 	// In some cases resource does not give any notFound error
 	// instead of notFound error, it returns empty data
 	if op.ID != nil {
-		return op, nil
+		return &op.Key, nil
 	}
 
 	return nil, nil
@@ -368,7 +341,7 @@ func getKeyVaultKeyVersion(ctx context.Context, d *plugin.QueryData, h *plugin.H
 
 func extractKeyNameAndKeyIdFromVersionID(ctx context.Context, d *transform.TransformData) (interface{}, error) {
 	param := d.Param.(string)
-	data := d.HydrateItem.(keyvault.Key)
+	data := d.HydrateItem.(*armkeyvault.Key)
 	splitVersion := strings.Split(*data.ID, "/")
 	removedVersion := splitVersion[:len(splitVersion)-2]
 	keyName := strings.Split(*data.ID, "/")[10]
