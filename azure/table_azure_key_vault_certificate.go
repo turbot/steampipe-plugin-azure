@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	keyVaultp1 "github.com/Azure/azure-sdk-for-go/profiles/latest/keyvault/mgmt/keyvault"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	"github.com/Azure/azure-sdk-for-go/services/keyvault/2016-10-01/keyvault"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
@@ -203,7 +203,7 @@ func tableAzureKeyVaultCertificate(_ context.Context) *plugin.Table {
 
 func listKeyVaultCertificates(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	// Get the details of vault
-	vault := h.Item.(keyVaultp1.Resource)
+	vault := h.Item.(*armkeyvault.Vault)
 
 	vaultName := d.EqualsQualString("vault_name")
 
