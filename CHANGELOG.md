@@ -1,3 +1,73 @@
+## v1.19.0 [2026-12-02]
+
+_Deprecations_
+
+- Deprecated the `azure_security_center_sub_assessment` table, as Microsoft retired the sub-assessments API on July 31, 2026. Queries against the table now return an error. Please use the [azure_security_center_assessment](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_security_center_assessment) table instead, which returns Defender for Cloud's individual recommendations. The table will be removed in the next major version.
+
+_What's new?_
+
+- New tables added
+  - [azure_app_service_function_app_slot](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_app_service_function_app_slot) ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_policy_assignment`, `azure_policy_definition`, `azure_security_center_auto_provisioning`, `azure_security_center_automation`, `azure_security_center_jit_network_access_policy`, `azure_security_center_setting` and `azure_security_center_subscription_pricing` tables to return an error when an API call fails, such as for missing permissions or a subscription that can't be accessed, instead of returning zero rows. These errors can be ignored with the `ignore_error_codes` config argument. Getting a resource that does not exist still returns no rows. ([#1037](https://github.com/turbot/steampipe-plugin-azure/pull/1037)) (Thanks [@jangjaelee](https://github.com/jangjaelee) for the contribution!)
+- Fixed the `azure_app_service_web_app_slot` table to return slots after the first page, to no longer return function app slots when getting a slot by name, and to return data in the `last_modified_time_utc` column. ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+- Fixed the `azure_app_service_function_app` table failing with a panic when a site has no `kind`. ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+## v1.18.0 [2026-11-24]
+
+_Enhancements_
+
+- Added the `server_farm_id` column to the `azure_app_service_web_app` and `azure_app_service_function_app` tables. ([#1030](https://github.com/turbot/steampipe-plugin-azure/pull/1030)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_kubernetes_cluster` table to return an error when listing clusters fails, such as for authentication errors, missing permissions or throttling, instead of returning zero rows. ([#1034](https://github.com/turbot/steampipe-plugin-azure/pull/1034)) (Thanks [@jangjaelee](https://github.com/jangjaelee) for the contribution!)
+
+## v1.17.1 [2026-11-13]
+
+_Dependencies_
+
+- Recompiled plugin with [steampipe-plugin-sdk v6.2.1](https://github.com/turbot/steampipe-plugin-sdk/blob/develop/CHANGELOG.md#v621-2026-11-12), which lowers plugin memory use, with the query cache fixes for missing or duplicate rows from [v6.2.0](https://github.com/turbot/steampipe-plugin-sdk/blob/develop/CHANGELOG.md#v620-2026-11-11). ([#1029](https://github.com/turbot/steampipe-plugin-azure/pull/1029))
+- Bumped `golang.org/x/crypto` from v0.52.0 to v0.57.0.
+- Bumped `google.golang.org/grpc` from v1.79.3 to v1.83.2.
+- Bumped `go.opentelemetry.io/otel/sdk` from v1.43.0 to v1.47.0.
+- Bumped `github.com/go-jose/go-jose/v4` from v4.1.4 to v4.1.6.
+- Bumped `github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream` from v1.7.8 to v1.7.27.
+- Bumped `github.com/aws/aws-sdk-go-v2/service/s3` from v1.97.3 to v1.114.10.
+
+## v1.17.0 [2026-11-04]
+
+_Enhancements_
+
+- Added `identity_principal_id` and `identity_tenant_id` columns to the `azure_cognitive_account` and `azure_machine_learning_workspace` tables. These expose the managed identity's principal and tenant IDs, which the `identity` column omits because the autorest SDK drops the read-only fields when serializing. ([#1024](https://github.com/turbot/steampipe-plugin-azure/pull/1024)) (Thanks [@cristianchiriac](https://github.com/cristianchiriac) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_app_service_web_app` table to exclude all function app kinds, such as `functionapp,linux` and `functionapp,workflowapp` (Logic App Standard), which were previously returned alongside web apps. ([#1025](https://github.com/turbot/steampipe-plugin-azure/pull/1025)) (Thanks [@cristianchiriac](https://github.com/cristianchiriac) for the contribution!)
+
+_Dependencies_
+
+- Bumped `golang.org/x/crypto` from v0.50.0 to v0.52.0. ([#1008](https://github.com/turbot/steampipe-plugin-azure/pull/1008))
+
+## v1.16.1 [2026-10-26]
+
+_Enhancements_
+
+- Updated the `docs/index.md` file to clarify that client certificate authentication requires a PKCS#12 (`.pfx`) file, and that files created with OpenSSL 3 must be exported with the `-legacy` flag.
+
+_Bug fixes_
+
+- Fixed client certificate authentication failing with `pkcs12: decryption password incorrect` for password-protected PKCS#12 (`.pfx`) certificates in some tables, as the `certificate_password` config argument and `AZURE_CERTIFICATE_PASSWORD` environment variable were being ignored. ([#1023](https://github.com/turbot/steampipe-plugin-azure/pull/1023)) (Thanks [@cristianchiriac](https://github.com/cristianchiriac) for the contribution!)
+
+## v1.16.0 [2026-10-12]
+
+_What's new?_
+
+- New tables added
+  - [azure_security_center_assessment](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_security_center_assessment) ([#992](https://github.com/turbot/steampipe-plugin-azure/pull/992)) (Thanks [@dark-panda](https://github.com/dark-panda) for the contribution!)
+
 ## v1.15.0 [2026-09-16]
 
 _What's new?_

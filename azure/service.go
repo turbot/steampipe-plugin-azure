@@ -6,6 +6,7 @@ import (
 	"crypto"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"net/http"
 	"os"
@@ -62,7 +63,7 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 	logger := plugin.Logger(ctx)
 
 	cacheKey := "GetNewSessionUpdated"
-	if cachedData, ok := d.ConnectionManager.Cache.Get(cacheKey); ok {
+	if cachedData, ok := d.ConnectionCache.Get(ctx, cacheKey); ok {
 		return cachedData.(*SessionNew), nil
 	}
 
@@ -105,6 +106,12 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 		certificatePath = *azureConfig.CertificatePath
 	} else {
 		certificatePath = os.Getenv(auth.CertificatePath)
+	}
+
+	if azureConfig.CertificatePassword != nil {
+		certificatePassword = *azureConfig.CertificatePassword
+	} else {
+		certificatePassword = os.Getenv(auth.CertificatePassword)
 	}
 
 	if azureConfig.Username != nil {
@@ -172,14 +179,7 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 			return nil, fmt.Errorf("error reading certificate from %s: %v", certificatePath, err)
 		}
 
-		var certs []*x509.Certificate
-		var key crypto.PrivateKey
-		if certificatePassword == "" {
-			certs, key, err = azidentity.ParseCertificates(loadFile, nil)
-		} else {
-			certs, key, err = azidentity.ParseCertificates(loadFile, []byte(certificatePassword))
-		}
-
+		certs, key, err := parseClientCertificate(loadFile, certificatePassword)
 		if err != nil {
 			return nil, fmt.Errorf("error parsing certificate from %s: %v", certificatePath, err)
 		}
@@ -409,6 +409,18 @@ func federatedTokenGetter(token, tokenFile string) func(ctx context.Context) (st
 	}
 }
 
+// parseClientCertificate loads the certificate and private key from PEM or
+// PKCS#12 data. The password only applies to PKCS#12 and is dropped for PEM,
+// since azidentity.ParseCertificates skips PEM parsing whenever a password is
+// passed.
+func parseClientCertificate(data []byte, password string) ([]*x509.Certificate, crypto.PrivateKey, error) {
+	var pw []byte
+	if block, _ := pem.Decode(data); block == nil && password != "" {
+		pw = []byte(password)
+	}
+	return azidentity.ParseCertificates(data, pw)
+}
+
 // OIDC authentication keys.
 //
 // settingFederatedToken and settingFederatedTokenFile are custom keys carried
@@ -429,11 +441,11 @@ func GetNewSession(ctx context.Context, d *plugin.QueryData, tokenAudience strin
 	logger := plugin.Logger(ctx)
 
 	cacheKey := "GetNewSession" + tokenAudience
-	if cachedData, ok := d.ConnectionManager.Cache.Get(cacheKey); ok {
+	if cachedData, ok := d.ConnectionCache.Get(ctx, cacheKey); ok {
 		session = cachedData.(*Session)
 		if session.Expires != nil && WillExpireIn(*session.Expires, 0) {
 			logger.Trace("GetNewSession", "cache expired", "delete cache and obtain new session token")
-			d.ConnectionManager.Cache.Delete(cacheKey)
+			d.ConnectionCache.Delete(ctx, cacheKey)
 		} else {
 			return cachedData.(*Session), nil
 		}
@@ -638,7 +650,9 @@ func GetNewSession(ctx context.Context, d *plugin.QueryData, tokenAudience strin
 	}
 
 	logger.Debug("Session saved in cache", "expiration_time", expireMins)
-	d.ConnectionManager.Cache.SetWithTTL(cacheKey, sess, expireMins)
+	if err := d.ConnectionCache.SetWithTTL(ctx, cacheKey, sess, expireMins); err != nil {
+		logger.Warn("GetNewSession", "cache_key", cacheKey, "error", err)
+	}
 
 	return sess, err
 }

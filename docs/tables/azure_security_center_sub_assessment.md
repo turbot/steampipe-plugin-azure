@@ -6,6 +6,8 @@ folder: "Security Center"
 
 # Table: azure_security_center_sub_assessment - Query Azure Security Center Sub-Assessments using SQL
 
+**Deprecated. Use [azure_security_center_assessment](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_security_center_assessment) instead.** Microsoft retired the sub-assessments API on July 31, 2026, and Defender for Cloud now reports each finding as an [individual recommendation](https://learn.microsoft.com/en-us/azure/defender-for-cloud/transition-grouped-individual-recommendations), which the `azure_security_center_assessment` table returns. Queries against this table return an error.
+
 Azure Security Center is a unified infrastructure security management system that strengthens the security posture of your data centers, and provides advanced threat protection across your hybrid workloads in the cloud - whether they're in Azure or not. It provides security management and threat protection across your hybrid cloud workloads. It allows you to prevent, detect, and respond to threats with increased visibility.
 
 ## Table Usage Guide
