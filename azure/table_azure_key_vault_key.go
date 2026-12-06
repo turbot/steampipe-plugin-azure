@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Azure/azure-sdk-for-go/profiles/latest/keyvault/mgmt/keyvault"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 
@@ -58,53 +58,53 @@ func tableAzureKeyVaultKey(_ context.Context) *plugin.Table {
 				Name:        "enabled",
 				Description: "Indicates whether the key is enabled, or not.",
 				Type:        proto.ColumnType_BOOL,
-				Transform:   transform.FromField("KeyProperties.Attributes.Enabled"),
+				Transform:   transform.FromField("Properties.Attributes.Enabled"),
 			},
 			{
 				Name:        "key_type",
 				Description: "The type of the key. Possible values are: 'EC', 'ECHSM', 'RSA', 'RSAHSM'.",
 				Type:        proto.ColumnType_STRING,
 				Hydrate:     getKeyVaultKey,
-				Transform:   transform.FromField("KeyProperties.Kty").Transform(transform.ToString),
+				Transform:   transform.FromField("Properties.Kty"),
 			},
 			{
 				Name:        "created_at",
 				Description: "Specifies the time when the key is created.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.Created").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.Created").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "curve_name",
 				Description: "The elliptic curve name. Possible values are: 'P256', 'P384', 'P521', 'P256K'.",
 				Type:        proto.ColumnType_STRING,
 				Hydrate:     getKeyVaultKey,
-				Transform:   transform.FromField("KeyProperties.CurveName").Transform(transform.ToString),
+				Transform:   transform.FromField("Properties.CurveName"),
 			},
 			{
 				Name:        "expires_at",
 				Description: "Specifies the time when the key wil expire.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.Expires").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.Expires").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "key_size",
 				Description: "The key size in bits.",
 				Type:        proto.ColumnType_INT,
 				Hydrate:     getKeyVaultKey,
-				Transform:   transform.FromField("KeyProperties.KeySize"),
+				Transform:   transform.FromField("Properties.KeySize"),
 			},
 			{
 				Name:        "key_uri",
 				Description: "The URI to retrieve the current version of the key.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("KeyProperties.KeyURI"),
+				Transform:   transform.FromField("Properties.KeyURI"),
 			},
 			{
 				Name:        "key_uri_with_version",
 				Description: "The URI to retrieve the specific version of the key.",
 				Type:        proto.ColumnType_STRING,
 				Hydrate:     getKeyVaultKey,
-				Transform:   transform.FromField("KeyProperties.KeyURIWithVersion"),
+				Transform:   transform.FromField("Properties.KeyURIWithVersion"),
 			},
 			{
 				Name:        "location",
@@ -115,13 +115,13 @@ func tableAzureKeyVaultKey(_ context.Context) *plugin.Table {
 				Name:        "not_before",
 				Description: "Specifies the time before which the key is not usable.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.NotBefore").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.NotBefore").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "recovery_level",
 				Description: "The deletion recovery level currently in effect for the object. If it contains 'Purgeable', then the object can be permanently deleted by a privileged user; otherwise, only the system can purge the object at the end of the retention interval.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("KeyProperties.Attributes.RecoveryLevel").Transform(transform.ToString),
+				Transform:   transform.FromField("Properties.Attributes.RecoveryLevel"),
 			},
 			{
 				Name:        "type",
@@ -132,21 +132,21 @@ func tableAzureKeyVaultKey(_ context.Context) *plugin.Table {
 				Name:        "updated_at",
 				Description: "Specifies the time when the key was last updated.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("KeyProperties.Attributes.Updated").Transform(transform.UnixToTimestamp),
+				Transform:   transform.FromField("Properties.Attributes.Updated").Transform(transform.UnixToTimestamp),
 			},
 			{
 				Name:        "key_ops",
 				Description: "A list of key operations.",
 				Type:        proto.ColumnType_JSON,
 				Hydrate:     getKeyVaultKey,
-				Transform:   transform.FromField("KeyProperties.KeyOps"),
+				Transform:   transform.FromField("Properties.KeyOps"),
 			},
 			{
 				Name:        "rotation_policy",
 				Description: "The key rotation policy.",
 				Type:        proto.ColumnType_JSON,
 				Hydrate:     getKeyVaultKey,
-				Transform:   transform.FromField("KeyProperties.RotationPolicy"),
+				Transform:   transform.FromField("Properties.RotationPolicy"),
 			},
 
 			// Steampipe standard columns
@@ -189,45 +189,33 @@ func tableAzureKeyVaultKey(_ context.Context) *plugin.Table {
 
 func listKeyVaultKeys(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	// Get the details of key vault
-	vault := h.Item.(keyvault.Resource)
-
-	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
-	if err != nil {
-		return nil, err
-	}
-	subscriptionID := session.SubscriptionID
+	vault := h.Item.(*armkeyvault.Vault)
 	resourceGroup := strings.Split(*vault.ID, "/")[4]
 
-	client := keyvault.NewKeysClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
-
-	result, err := client.List(ctx, resourceGroup, *vault.Name)
+	// Create session
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_key.listKeyVaultKeys", "session_error", err)
 		return nil, err
 	}
-	for _, key := range result.Values() {
-		d.StreamListItem(ctx, key)
-		// Check if context has been cancelled or if the limit has been hit (if specified)
-		// if there is a limit, it will return the number of rows required to reach this limit
-		if d.RowsRemaining(ctx) == 0 {
-			return nil, nil
-		}
+
+	client, err := armkeyvault.NewKeysClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_key.listKeyVaultKeys", "client_error", err)
+		return nil, err
 	}
 
-	for result.NotDone() {
+	pager := client.NewListPager(resourceGroup, *vault.Name, nil)
+	for pager.More() {
 		// Wait for rate limiting
 		d.WaitForListRateLimit(ctx)
 
-		err = result.NextWithContext(ctx)
+		page, err := pager.NextPage(ctx)
 		if err != nil {
+			plugin.Logger(ctx).Error("azure_key_vault_key.listKeyVaultKeys", "api_error", err)
 			return nil, err
 		}
-
-		for _, key := range result.Values() {
+		for _, key := range page.Value {
 			d.StreamListItem(ctx, key)
 			// Check if context has been cancelled or if the limit has been hit (if specified)
 			// if there is a limit, it will return the number of rows required to reach this limit
@@ -237,7 +225,7 @@ func listKeyVaultKeys(ctx context.Context, d *plugin.QueryData, h *plugin.Hydrat
 		}
 	}
 
-	return nil, err
+	return nil, nil
 }
 
 //// HYDRATE FUNCTIONS
@@ -247,7 +235,7 @@ func getKeyVaultKey(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateD
 
 	var vaultName, name, resourceGroup string
 	if h.Item != nil {
-		data := h.Item.(keyvault.Key)
+		data := h.Item.(*armkeyvault.Key)
 		splitID := strings.Split(*data.ID, "/")
 		vaultName = splitID[8]
 		name = *data.Name
@@ -259,19 +247,19 @@ func getKeyVaultKey(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateD
 	}
 
 	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_key.getKeyVaultKey", "session_error", err)
 		return nil, err
 	}
-	subscriptionID := session.SubscriptionID
 
-	client := keyvault.NewKeysClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
+	client, err := armkeyvault.NewKeysClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_key.getKeyVaultKey", "client_error", err)
+		return nil, err
+	}
 
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
-
-	op, err := client.Get(ctx, resourceGroup, vaultName, name)
+	op, err := client.Get(ctx, resourceGroup, vaultName, name, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +267,7 @@ func getKeyVaultKey(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateD
 	// In some cases resource does not give any notFound error
 	// instead of notFound error, it returns empty data
 	if op.ID != nil {
-		return op, nil
+		return &op.Key, nil
 	}
 
 	return nil, nil
@@ -288,7 +276,7 @@ func getKeyVaultKey(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateD
 //// TRANSFORM FUNCTIONS
 
 func extractVaultNameFromID(ctx context.Context, d *transform.TransformData) (interface{}, error) {
-	data := d.HydrateItem.(keyvault.Key)
+	data := d.HydrateItem.(*armkeyvault.Key)
 	vaultName := strings.Split(*data.ID, "/")[8]
 	return vaultName, nil
 }

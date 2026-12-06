@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Azure/azure-sdk-for-go/profiles/latest/keyvault/mgmt/keyvault"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	"github.com/Azure/azure-sdk-for-go/profiles/preview/preview/monitor/mgmt/insights"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
@@ -108,13 +108,13 @@ func tableAzureKeyVaultManagedHardwareSecurityModule(_ context.Context) *plugin.
 				Name:        "sku_family",
 				Description: "Contains SKU family name.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.Sku.Family"),
+				Transform:   transform.FromField("SKU.Family"),
 			},
 			{
 				Name:        "sku_name",
 				Description: "SKU name to specify whether the key vault is a standard vault or a premium vault.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.Sku.Name").Transform(transform.ToString),
+				Transform:   transform.FromField("SKU.Name"),
 			},
 			{
 				Name:        "tenant_id",
@@ -169,52 +169,39 @@ func tableAzureKeyVaultManagedHardwareSecurityModule(_ context.Context) *plugin.
 //// LIST FUNCTION
 
 func listKeyVaultManagedHardwareSecurityModules(ctx context.Context, d *plugin.QueryData, _ *plugin.HydrateData) (interface{}, error) {
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_managed_hardware_security_module.listKeyVaultManagedHardwareSecurityModules", "session_error", err)
 		return nil, err
 	}
-	subscriptionID := session.SubscriptionID
 
-	hsmClient := keyvault.NewManagedHsmsClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	hsmClient.Authorizer = session.Authorizer
-	maxResults := int32(100)
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &hsmClient, d.Connection)
-
-	result, err := hsmClient.ListBySubscription(ctx, &maxResults)
+	client, err := armkeyvault.NewManagedHsmsClient(session.SubscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_managed_hardware_security_module.listKeyVaultManagedHardwareSecurityModules", "client_error", err)
 		return nil, err
 	}
-	for _, vault := range result.Values() {
-		d.StreamListItem(ctx, vault)
-		// Check if context has been cancelled or if the limit has been hit (if specified)
-		// if there is a limit, it will return the number of rows required to reach this limit
-		if d.RowsRemaining(ctx) == 0 {
-			return nil, nil
-		}
-	}
 
-	for result.NotDone() {
+	pager := client.NewListBySubscriptionPager(nil)
+	for pager.More() {
 		// Wait for rate limiting
 		d.WaitForListRateLimit(ctx)
 
-		err = result.NextWithContext(ctx)
+		page, err := pager.NextPage(ctx)
 		if err != nil {
+			plugin.Logger(ctx).Error("azure_key_vault_managed_hardware_security_module.listKeyVaultManagedHardwareSecurityModules", "api_error", err)
 			return nil, err
 		}
-		for _, vault := range result.Values() {
-			d.StreamListItem(ctx, vault)
+		for _, hsm := range page.Value {
+			d.StreamListItem(ctx, hsm)
 			// Check if context has been cancelled or if the limit has been hit (if specified)
 			// if there is a limit, it will return the number of rows required to reach this limit
 			if d.RowsRemaining(ctx) == 0 {
 				return nil, nil
 			}
 		}
-
 	}
 
-	return nil, err
+	return nil, nil
 }
 
 //// HYDRATE FUNCTIONS
@@ -222,16 +209,9 @@ func listKeyVaultManagedHardwareSecurityModules(ctx context.Context, d *plugin.Q
 func getKeyVaultManagedHardwareSecurityModule(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	plugin.Logger(ctx).Trace("getKeyVaultManagedHardwareSecurityModule")
 
-	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
-	if err != nil {
-		return nil, err
-	}
-	subscriptionID := session.SubscriptionID
-
 	var name, resourceGroup string
 	if h.Item != nil {
-		data := h.Item.(keyvault.ManagedHsm)
+		data := h.Item.(*armkeyvault.ManagedHsm)
 		name = *data.Name
 		resourceGroup = strings.Split(*data.ID, "/")[4]
 	} else {
@@ -243,13 +223,20 @@ func getKeyVaultManagedHardwareSecurityModule(ctx context.Context, d *plugin.Que
 		return nil, nil
 	}
 
-	client := keyvault.NewManagedHsmsClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
+	// Create session
+	session, err := GetNewSessionUpdated(ctx, d)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_managed_hardware_security_module.getKeyVaultManagedHardwareSecurityModule", "session_error", err)
+		return nil, err
+	}
 
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
+	client, err := armkeyvault.NewManagedHsmsClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_managed_hardware_security_module.getKeyVaultManagedHardwareSecurityModule", "client_error", err)
+		return nil, err
+	}
 
-	op, err := client.Get(ctx, resourceGroup, name)
+	op, err := client.Get(ctx, resourceGroup, name, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +244,7 @@ func getKeyVaultManagedHardwareSecurityModule(ctx context.Context, d *plugin.Que
 	// In some cases resource does not give any notFound error
 	// instead of notFound error, it returns empty data
 	if op.ID != nil {
-		return op, nil
+		return &op.ManagedHsm, nil
 	}
 
 	return nil, nil
@@ -265,7 +252,7 @@ func getKeyVaultManagedHardwareSecurityModule(ctx context.Context, d *plugin.Que
 
 func listKeyVaultHsmDiagnosticSettings(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	plugin.Logger(ctx).Trace("listKmsKeyVaultHsmDiagnosticSettings")
-	id := h.Item.(keyvault.ManagedHsm).ID
+	id := h.Item.(*armkeyvault.ManagedHsm).ID
 
 	// Create session
 	session, err := GetNewSession(ctx, d, "MANAGEMENT")
