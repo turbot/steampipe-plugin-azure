@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/Azure/azure-sdk-for-go/profiles/latest/resources/mgmt/policy"
-	"github.com/turbot/steampipe-plugin-sdk/v5/grpc/proto"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 )
 
 //// TABLE DEFINITION
@@ -23,7 +23,7 @@ func tableAzurePolicyAssignment(_ context.Context) *plugin.Table {
 				"action":  "policyAssignments/read",
 			},
 			IgnoreConfig: &plugin.IgnoreConfig{
-				ShouldIgnoreErrorFunc: isNotFoundError([]string{"ResourceNotFound", "ResourceGroupNotFound"}),
+				ShouldIgnoreErrorFunc: isNotFoundError([]string{"ResourceNotFound", "ResourceGroupNotFound", "404"}),
 			},
 		},
 		List: &plugin.ListConfig{
@@ -150,7 +150,7 @@ func listPolicyAssignments(ctx context.Context, d *plugin.QueryData, _ *plugin.H
 
 	result, err := policyClient.List(ctx, "")
 	if err != nil {
-		return err, nil
+		return nil, err
 	}
 
 	for _, policy := range result.Values() {
@@ -202,7 +202,7 @@ func getPolicyAssignment(ctx context.Context, d *plugin.QueryData, _ *plugin.Hyd
 
 	policy, err := policyClient.GetByID(ctx, id)
 	if err != nil {
-		return err, nil
+		return nil, err
 	}
 
 	return policy, nil

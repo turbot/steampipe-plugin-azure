@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/Azure/azure-sdk-for-go/profiles/preview/preview/security/mgmt/security"
-	"github.com/turbot/steampipe-plugin-sdk/v5/grpc/proto"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
 )
 
 //// TABLE DEFINITION
@@ -22,6 +22,9 @@ func tableAzureSecurityCenterAutomation(_ context.Context) *plugin.Table {
 			Tags: map[string]string{
 				"service": "Microsoft.Security",
 				"action":  "automations/read",
+			},
+			IgnoreConfig: &plugin.IgnoreConfig{
+				ShouldIgnoreErrorFunc: isNotFoundError([]string{"ResourceNotFound", "ResourceGroupNotFound", "404"}),
 			},
 		},
 		List: &plugin.ListConfig{
@@ -142,7 +145,7 @@ func listSecurityCenterAutomations(ctx context.Context, d *plugin.QueryData, _ *
 
 	result, err := automationClient.List(ctx)
 	if err != nil {
-		return err, nil
+		return nil, err
 	}
 
 	for _, automation := range result.Values() {
@@ -160,7 +163,7 @@ func listSecurityCenterAutomations(ctx context.Context, d *plugin.QueryData, _ *
 
 		err = result.NextWithContext(ctx)
 		if err != nil {
-			return err, nil
+			return nil, err
 		}
 
 		for _, automation := range result.Values() {
@@ -195,7 +198,7 @@ func getSecurityCenterAutomation(ctx context.Context, d *plugin.QueryData, _ *pl
 
 	automation, err := automationClient.Get(ctx, resourceGroup, name)
 	if err != nil {
-		return err, nil
+		return nil, err
 	}
 
 	return automation, nil

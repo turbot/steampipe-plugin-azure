@@ -6,10 +6,10 @@ import (
 	"github.com/Azure/azure-sdk-for-go/profiles/latest/cognitiveservices/mgmt/cognitiveservices"
 	"github.com/Azure/azure-sdk-for-go/profiles/preview/preview/monitor/mgmt/insights"
 
-	"github.com/turbot/steampipe-plugin-sdk/v5/grpc/proto"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
 )
 
 //// TABLE DEFINITION
@@ -183,6 +183,21 @@ func tableAzureCognitiveAccount(_ context.Context) *plugin.Table {
 				Name:        "identity",
 				Description: "The identity for the resource.",
 				Type:        proto.ColumnType_JSON,
+			},
+			// The autorest SDK's Identity.MarshalJSON omits the read-only principalId
+			// and tenantId, so they never appear in the "identity" JSON column above.
+			// These columns read the struct fields directly to surface them.
+			{
+				Name:        "identity_principal_id",
+				Description: "The principal ID of the resource's managed identity.",
+				Type:        proto.ColumnType_STRING,
+				Transform:   transform.FromField("Identity.PrincipalID"),
+			},
+			{
+				Name:        "identity_tenant_id",
+				Description: "The tenant ID of the resource's managed identity.",
+				Type:        proto.ColumnType_STRING,
+				Transform:   transform.FromField("Identity.TenantID"),
 			},
 			{
 				Name:        "network_acls",

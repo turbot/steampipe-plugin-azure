@@ -1,3 +1,138 @@
+## [1.19.1] - 2026-12-08
+
+### Security
+
+- Bump github.com/golang-jwt/jwt/v4 from 4.5.0 to 4.5.2 in the go_modules group across 1 directory. (#1032)
+
+## v1.19.0 [2026-12-02]
+
+_Deprecations_
+
+- Deprecated the `azure_security_center_sub_assessment` table, as Microsoft retired the sub-assessments API on July 31, 2026. Queries against the table now return an error. Please use the [azure_security_center_assessment](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_security_center_assessment) table instead, which returns Defender for Cloud's individual recommendations. The table will be removed in the next major version.
+
+_What's new?_
+
+- New tables added
+  - [azure_app_service_function_app_slot](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_app_service_function_app_slot) ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_policy_assignment`, `azure_policy_definition`, `azure_security_center_auto_provisioning`, `azure_security_center_automation`, `azure_security_center_jit_network_access_policy`, `azure_security_center_setting` and `azure_security_center_subscription_pricing` tables to return an error when an API call fails, such as for missing permissions or a subscription that can't be accessed, instead of returning zero rows. These errors can be ignored with the `ignore_error_codes` config argument. Getting a resource that does not exist still returns no rows. ([#1037](https://github.com/turbot/steampipe-plugin-azure/pull/1037)) (Thanks [@jangjaelee](https://github.com/jangjaelee) for the contribution!)
+- Fixed the `azure_app_service_web_app_slot` table to return slots after the first page, to no longer return function app slots when getting a slot by name, and to return data in the `last_modified_time_utc` column. ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+- Fixed the `azure_app_service_function_app` table failing with a panic when a site has no `kind`. ([#1031](https://github.com/turbot/steampipe-plugin-azure/pull/1031)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+## v1.18.0 [2026-11-24]
+
+_Enhancements_
+
+- Added the `server_farm_id` column to the `azure_app_service_web_app` and `azure_app_service_function_app` tables. ([#1030](https://github.com/turbot/steampipe-plugin-azure/pull/1030)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_kubernetes_cluster` table to return an error when listing clusters fails, such as for authentication errors, missing permissions or throttling, instead of returning zero rows. ([#1034](https://github.com/turbot/steampipe-plugin-azure/pull/1034)) (Thanks [@jangjaelee](https://github.com/jangjaelee) for the contribution!)
+
+## v1.17.1 [2026-11-13]
+
+_Dependencies_
+
+- Recompiled plugin with [steampipe-plugin-sdk v6.2.1](https://github.com/turbot/steampipe-plugin-sdk/blob/develop/CHANGELOG.md#v621-2026-11-12), which lowers plugin memory use, with the query cache fixes for missing or duplicate rows from [v6.2.0](https://github.com/turbot/steampipe-plugin-sdk/blob/develop/CHANGELOG.md#v620-2026-11-11). ([#1029](https://github.com/turbot/steampipe-plugin-azure/pull/1029))
+- Bumped `golang.org/x/crypto` from v0.52.0 to v0.57.0.
+- Bumped `google.golang.org/grpc` from v1.79.3 to v1.83.2.
+- Bumped `go.opentelemetry.io/otel/sdk` from v1.43.0 to v1.47.0.
+- Bumped `github.com/go-jose/go-jose/v4` from v4.1.4 to v4.1.6.
+- Bumped `github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream` from v1.7.8 to v1.7.27.
+- Bumped `github.com/aws/aws-sdk-go-v2/service/s3` from v1.97.3 to v1.114.10.
+
+## v1.17.0 [2026-11-04]
+
+_Enhancements_
+
+- Added `identity_principal_id` and `identity_tenant_id` columns to the `azure_cognitive_account` and `azure_machine_learning_workspace` tables. These expose the managed identity's principal and tenant IDs, which the `identity` column omits because the autorest SDK drops the read-only fields when serializing. ([#1024](https://github.com/turbot/steampipe-plugin-azure/pull/1024)) (Thanks [@cristianchiriac](https://github.com/cristianchiriac) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_app_service_web_app` table to exclude all function app kinds, such as `functionapp,linux` and `functionapp,workflowapp` (Logic App Standard), which were previously returned alongside web apps. ([#1025](https://github.com/turbot/steampipe-plugin-azure/pull/1025)) (Thanks [@cristianchiriac](https://github.com/cristianchiriac) for the contribution!)
+
+_Dependencies_
+
+- Bumped `golang.org/x/crypto` from v0.50.0 to v0.52.0. ([#1008](https://github.com/turbot/steampipe-plugin-azure/pull/1008))
+
+## v1.16.1 [2026-10-26]
+
+_Enhancements_
+
+- Updated the `docs/index.md` file to clarify that client certificate authentication requires a PKCS#12 (`.pfx`) file, and that files created with OpenSSL 3 must be exported with the `-legacy` flag.
+
+_Bug fixes_
+
+- Fixed client certificate authentication failing with `pkcs12: decryption password incorrect` for password-protected PKCS#12 (`.pfx`) certificates in some tables, as the `certificate_password` config argument and `AZURE_CERTIFICATE_PASSWORD` environment variable were being ignored. ([#1023](https://github.com/turbot/steampipe-plugin-azure/pull/1023)) (Thanks [@cristianchiriac](https://github.com/cristianchiriac) for the contribution!)
+
+## v1.16.0 [2026-10-12]
+
+_What's new?_
+
+- New tables added
+  - [azure_security_center_assessment](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_security_center_assessment) ([#992](https://github.com/turbot/steampipe-plugin-azure/pull/992)) (Thanks [@dark-panda](https://github.com/dark-panda) for the contribution!)
+
+## v1.15.0 [2026-09-16]
+
+_What's new?_
+
+- Added support for OIDC federated identity authentication via the new `federated_token` and `federated_token_file` connection arguments, along with the `AZURE_FEDERATED_TOKEN` and `AZURE_FEDERATED_TOKEN_FILE` environment variables. This enables authentication from CI/CD systems such as GitHub Actions and GitLab CI, and from AKS pods with workload identity enabled. For more information, please see [OIDC Federated Identity](https://hub.steampipe.io/plugins/turbot/azure#oidc-federated-identity-github-actions-gitlab-ci). ([#1013](https://github.com/turbot/steampipe-plugin-azure/pull/1013)) (Thanks [@jmapro](https://github.com/jmapro) for the contribution!)
+- New tables added
+  - [azure_container_app](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_container_app) ([#1018](https://github.com/turbot/steampipe-plugin-azure/pull/1018)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+  - [azure_container_app_environment](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_container_app_environment) ([#1018](https://github.com/turbot/steampipe-plugin-azure/pull/1018)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+## v1.14.1 [2026-09-14]
+
+_Bug fixes_
+
+- Fixed the Steampipe Anywhere Postgres FDW builds for Linux AMD64, which in v1.14.0 were linked against glibc 2.38 and failed to load on distributions with older glibc versions, such as Ubuntu 22.04 and Debian 12, with `version 'GLIBC_2.38' not found`. The Linux AMD64 Postgres FDW and SQLite extension artifacts are now built on Ubuntu 22.04. ([turbot/steampipe-workflows#110](https://github.com/turbot/steampipe-workflows/pull/110))
+
+## v1.14.0 [2026-09-14]
+
+_What's new?_
+
+- New tables added
+  - [azure_reservations_reservation](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_reservations_reservation) ([#985](https://github.com/turbot/steampipe-plugin-azure/pull/985)) (Thanks [@jmapro](https://github.com/jmapro) for the contribution!)
+  - [azure_reservations_reservation_order](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_reservations_reservation_order) ([#985](https://github.com/turbot/steampipe-plugin-azure/pull/985)) (Thanks [@jmapro](https://github.com/jmapro) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `azure_postgresql_flexible_server` table to skip the `flexible_server_configurations` hydrate call when the server is in the `Stopping`, `Stopped`, or `Updating` state, since Azure rejects the call with a `ServerStoppedError` in those states. ([#1015](https://github.com/turbot/steampipe-plugin-azure/pull/1015)) (Thanks [@hakuno](https://github.com/hakuno) for the contribution!)
+
+## v1.13.0 [2026-07-28]
+
+_What's new?_
+
+- New tables added
+  - [azure_cdn_frontdoor_custom_domain](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_cdn_frontdoor_custom_domain) ([#1005](https://github.com/turbot/steampipe-plugin-azure/pull/1005)) (Thanks [@Shr3ps](https://github.com/Shr3ps) for the contribution!)
+  - [azure_resource_graph](https://hub.steampipe.io/plugins/turbot/azure/tables/azure_resource_graph) ([#988](https://github.com/turbot/steampipe-plugin-azure/pull/988)) (Thanks [@jmapro](https://github.com/jmapro) for the contribution!)
+
+_Enhancements_
+
+- Added a default rate limiter for the `azure_storage_share_file` table to avoid ARM 429 throttling errors. ([#1007](https://github.com/turbot/steampipe-plugin-azure/pull/1007)) (Thanks [@pdecat](https://github.com/pdecat) for the contribution!)
+
+_Bug fixes_
+
+- Fixed the `retention_policy_property` and `transparent_data_encryption` columns in `azure_sql_database` table to correctly return data instead of `null`.
+
+_Dependencies_
+
+- Recompiled plugin with steampipe-plugin-sdk v6.0.0 and Go v1.26.0.
+- Bumped `github.com/Azure/azure-sdk-for-go/sdk/azcore` from v1.21.0 to v1.21.1. ([#1000](https://github.com/turbot/steampipe-plugin-azure/pull/1000))
+- Bumped `github.com/Azure/azure-storage-blob-go` from v0.12.0 to v0.15.0. ([#998](https://github.com/turbot/steampipe-plugin-azure/pull/998))
+- Bumped `github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/mysql/armmysqlflexibleservers/v2` from v2.0.0-beta.3 to v2.0.0-beta.5. ([#989](https://github.com/turbot/steampipe-plugin-azure/pull/989))
+- Bumped `github.com/turbot/go-kit` from v1.1.0 to v1.3.1. ([#990](https://github.com/turbot/steampipe-plugin-azure/pull/990))
+- Bumped `github.com/hashicorp/go-getter` from v1.7.9 to v1.8.6. ([#984](https://github.com/turbot/steampipe-plugin-azure/pull/984))
+- Bumped `go.opentelemetry.io/otel/sdk` from v1.26.0 to v1.43.0. ([#983](https://github.com/turbot/steampipe-plugin-azure/pull/983))
+- Bumped `github.com/go-jose/go-jose/v4` from v4.1.3 to v4.1.4. ([#993](https://github.com/turbot/steampipe-plugin-azure/pull/993))
+- Bumped `github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream` from v1.7.7 to v1.7.8. ([#994](https://github.com/turbot/steampipe-plugin-azure/pull/994))
+- Bumped `github.com/aws/aws-sdk-go-v2/service/s3` from v1.97.1 to v1.97.3.
+- Bumped `lodash` from v4.17.21 to v4.18.1 in `/azure-test`. ([#982](https://github.com/turbot/steampipe-plugin-azure/pull/982))
+- Bumped `diff` from v4.0.2 to v4.0.4 in `/azure-test`. ([#980](https://github.com/turbot/steampipe-plugin-azure/pull/980))
+- Bumped `picomatch` from v2.3.1 to v2.3.2 in `/azure-test`. ([#979](https://github.com/turbot/steampipe-plugin-azure/pull/979))
+
 ## v1.12.0 [2025-12-05]
 
 _Enhancements_

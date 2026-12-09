@@ -3,9 +3,9 @@ package azure
 import (
 	"context"
 
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
-	"github.com/turbot/steampipe-plugin-sdk/v5/rate_limiter"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/rate_limiter"
 )
 
 const pluginName = "steampipe-plugin-azure"
@@ -132,6 +132,15 @@ func Plugin(ctx context.Context) *plugin.Plugin {
 				Scope:      []string{"connection", "subscription", "region"},
 				Where:      "service = 'Microsoft.Insights' and action = 'activityLogs/read'",
 			},
+			// https://learn.microsoft.com/en-us/azure/governance/resource-graph/concepts/guidance-for-throttled-requests
+			// 15 requests/5s per subscription, 150 requests/5s per tenant
+			{
+				Name:       "azure_resource_graph",
+				FillRate:   3,
+				BucketSize: 15,
+				Scope:      []string{"connection", "subscription"},
+				Where:      "service = 'Microsoft.ResourceGraph' and action = 'resources/read'",
+			},
 		},
 		TableMap: map[string]*plugin.Table{
 			"azure_alert_management":                                       tableAzureAlertMangement(ctx),
@@ -140,6 +149,7 @@ func Plugin(ctx context.Context) *plugin.Plugin {
 			"azure_app_configuration":                                      tableAzureAppConfiguration(ctx),
 			"azure_app_service_environment":                                tableAzureAppServiceEnvironment(ctx),
 			"azure_app_service_function_app":                               tableAzureAppServiceFunctionApp(ctx),
+			"azure_app_service_function_app_slot":                          tableAzureAppServiceFunctionAppSlot(ctx),
 			"azure_app_service_plan":                                       tableAzureAppServicePlan(ctx),
 			"azure_app_service_web_app":                                    tableAzureAppServiceWebApp(ctx),
 			"azure_app_service_web_app_slot":                               tableAzureAppServiceWebAppSlot(ctx),
@@ -151,6 +161,7 @@ func Plugin(ctx context.Context) *plugin.Plugin {
 			"azure_backup_policy":                                          tableAzureBackupPolicy(ctx),
 			"azure_bastion_host":                                           tableAzureBastionHost(ctx),
 			"azure_batch_account":                                          tableAzureBatchAccount(ctx),
+			"azure_cdn_frontdoor_custom_domain":                            tableAzureCDNFrontDoorCustomDomain(ctx),
 			"azure_cdn_frontdoor_profile":                                  tableAzureCDNFrontDoorProfile(ctx),
 			"azure_cognitive_account":                                      tableAzureCognitiveAccount(ctx),
 			"azure_compute_availability_set":                               tableAzureComputeAvailabilitySet(ctx),
@@ -179,6 +190,8 @@ func Plugin(ctx context.Context) *plugin.Plugin {
 			"azure_compute_virtual_machine_scale_set_vm":                   tableAzureComputeVirtualMachineScaleSetVm(ctx),
 			"azure_compute_virtual_machine_size":                           tableAzureComputeVirtualMachineSize(ctx),
 			"azure_consumption_usage":                                      tableAzureConsumptionUsage(ctx),
+			"azure_container_app":                                          tableAzureContainerApp(ctx),
+			"azure_container_app_environment":                              tableAzureContainerAppEnvironment(ctx),
 			"azure_container_group":                                        tableAzureContainerGroup(ctx),
 			"azure_container_registry":                                     tableAzureContainerRegistry(ctx),
 			"azure_cosmosdb_account":                                       tableAzureCosmosDBAccount(ctx),
@@ -272,13 +285,17 @@ func Plugin(ctx context.Context) *plugin.Plugin {
 			"azure_redis_cache":                                            tableAzureRedisCache(ctx),
 			"azure_redis_enterprise_cluster":                               tableAzureRedisEnterpriseCluster(ctx),
 			"azure_redis_enterprise_database":                              tableAzureRedisEnterpriseDatabase(ctx),
+			"azure_reservations_reservation":                               tableAzureReservationsReservation(ctx),
+			"azure_reservations_reservation_order":                         tableAzureReservationsReservationOrder(ctx),
 			"azure_resource":                                               tableAzureResourceResource(ctx),
+			"azure_resource_graph":                                         tableAzureResourceGraph(ctx),
 			"azure_resource_group":                                         tableAzureResourceGroup(ctx),
 			"azure_resource_link":                                          tableAzureResourceLink(ctx),
 			"azure_role_assignment":                                        tableAzureIamRoleAssignment(ctx),
 			"azure_role_definition":                                        tableAzureRoleDefinition(ctx),
 			"azure_route_table":                                            tableAzureRouteTable(ctx),
 			"azure_search_service":                                         tableAzureSearchService(ctx),
+			"azure_security_center_assessment":                             tableAzureSecurityCenterAssessment(ctx),
 			"azure_security_center_auto_provisioning":                      tableAzureSecurityCenterAutoProvisioning(ctx),
 			"azure_security_center_automation":                             tableAzureSecurityCenterAutomation(ctx),
 			"azure_security_center_contact":                                tableAzureSecurityCenterContact(ctx),

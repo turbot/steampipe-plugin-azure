@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/Azure/azure-sdk-for-go/profiles/preview/preview/security/mgmt/security"
-	"github.com/turbot/steampipe-plugin-sdk/v5/grpc/proto"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
 )
 
 //// TABLE DEFINITION
@@ -22,6 +22,9 @@ func tableAzureSecurityCenterAutoProvisioning(_ context.Context) *plugin.Table {
 			Tags: map[string]string{
 				"service": "Microsoft.Security",
 				"action":  "autoProvisioningSettings/read",
+			},
+			IgnoreConfig: &plugin.IgnoreConfig{
+				ShouldIgnoreErrorFunc: isNotFoundError([]string{"ResourceNotFound", "ResourceGroupNotFound", "404"}),
 			},
 		},
 		List: &plugin.ListConfig{
@@ -89,7 +92,7 @@ func listSecurityCenterAutoProvisioning(ctx context.Context, d *plugin.QueryData
 
 	result, err := autoProvisioningClient.List(ctx)
 	if err != nil {
-		return err, nil
+		return nil, err
 	}
 
 	for _, autoProvisioning := range result.Values() {
@@ -107,7 +110,7 @@ func listSecurityCenterAutoProvisioning(ctx context.Context, d *plugin.QueryData
 
 		err = result.NextWithContext(ctx)
 		if err != nil {
-			return err, nil
+			return nil, err
 		}
 		for _, contact := range result.Values() {
 			d.StreamListItem(ctx, contact)
@@ -137,7 +140,7 @@ func getSecurityCenterAutoProvisioning(ctx context.Context, d *plugin.QueryData,
 
 	autoProvisioning, err := autoProvisioningClient.Get(ctx, name)
 	if err != nil {
-		return err, nil
+		return nil, err
 	}
 
 	return autoProvisioning, nil

@@ -2,14 +2,15 @@ package azure
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/profiles/latest/web/mgmt/web"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/monitor/armmonitor"
 	"github.com/turbot/go-kit/types"
-	"github.com/turbot/steampipe-plugin-sdk/v5/grpc/proto"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
 )
 
 //// TABLE DEFINITION
@@ -164,6 +165,12 @@ func tableAzureAppServiceWebApp(_ context.Context) *plugin.Table {
 				Transform:   transform.FromField("SiteProperties.PossibleOutboundIPAddresses"),
 			},
 			{
+				Name:        "server_farm_id",
+				Description: "Resource ID of the associated App Service plan, formatted as: '/subscriptions/{subscriptionID}/resourceGroups/{groupName}/providers/Microsoft.Web/serverfarms/{appServicePlanName}'.",
+				Type:        proto.ColumnType_STRING,
+				Transform:   transform.FromField("SiteProperties.ServerFarmID"),
+			},
+			{
 				Name:        "reserved",
 				Description: "Specify whether the app is reserved.",
 				Type:        proto.ColumnType_BOOL,
@@ -281,7 +288,7 @@ func listAppServiceWebApps(ctx context.Context, d *plugin.QueryData, _ *plugin.H
 	}
 	for _, webApp := range result.Values() {
 		// Filtering out all the function apps
-		if string(*webApp.Kind) != "functionapp" {
+		if !isFunctionAppKind(webApp.Kind) {
 			d.StreamListItem(ctx, webApp)
 		}
 		// Check if context has been cancelled or if the limit has been hit (if specified)
@@ -302,7 +309,7 @@ func listAppServiceWebApps(ctx context.Context, d *plugin.QueryData, _ *plugin.H
 
 		for _, webApp := range result.Values() {
 			// Filtering out all the function apps
-			if string(*webApp.Kind) != "functionapp" {
+			if !isFunctionAppKind(webApp.Kind) {
 				d.StreamListItem(ctx, webApp)
 			}
 			// Check if context has been cancelled or if the limit has been hit (if specified)
@@ -313,6 +320,14 @@ func listAppServiceWebApps(ctx context.Context, d *plugin.QueryData, _ *plugin.H
 		}
 	}
 	return nil, err
+}
+
+// isFunctionAppKind reports whether an app kind belongs to a function app.
+// Function apps come with combined kinds such as "functionapp,linux" and
+// "functionapp,workflowapp" (Logic App Standard); azure_app_service_function_app
+// lists all of them, so they are excluded here the same way.
+func isFunctionAppKind(kind *string) bool {
+	return kind != nil && strings.Contains(*kind, "functionapp")
 }
 
 //// HYDRATE FUNCTIONS
@@ -348,7 +363,7 @@ func getAppServiceWebApp(ctx context.Context, d *plugin.QueryData, h *plugin.Hyd
 
 	// In some cases resource does not give any notFound error
 	// instead of notFound error, it returns empty data
-	if op.ID != nil && string(*op.Kind) != "functionapp" {
+	if op.ID != nil && !isFunctionAppKind(op.Kind) {
 		return op, nil
 	}
 
