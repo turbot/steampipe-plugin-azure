@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	armredisenterprise "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/redisenterprise/armredisenterprise/v4"
-	"github.com/turbot/steampipe-plugin-sdk/v5/grpc/proto"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 )
 
 type redisEnterpriseDatabaseInfo struct {
@@ -71,13 +71,13 @@ func tableAzureRedisEnterpriseDatabase(_ context.Context) *plugin.Table {
 				Name:        "provisioning_state",
 				Description: "Current provisioning status of the database.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Database.Properties.ProvisioningState").Transform(ptrToString),
+				Transform:   transform.FromField("Database.Properties.ProvisioningState"),
 			},
 			{
 				Name:        "resource_state",
 				Description: "Current resource status of the database.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Database.Properties.ResourceState").Transform(ptrToString),
+				Transform:   transform.FromField("Database.Properties.ResourceState"),
 			},
 			{
 				Name:        "redis_version",
@@ -89,7 +89,7 @@ func tableAzureRedisEnterpriseDatabase(_ context.Context) *plugin.Table {
 				Name:        "client_protocol",
 				Description: "Specifies whether redis clients can connect using TLS-encrypted or plaintext redis protocols. Possible values: Encrypted, Plaintext.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Database.Properties.ClientProtocol").Transform(ptrToString),
+				Transform:   transform.FromField("Database.Properties.ClientProtocol"),
 			},
 			{
 				Name:        "port",
@@ -101,25 +101,25 @@ func tableAzureRedisEnterpriseDatabase(_ context.Context) *plugin.Table {
 				Name:        "clustering_policy",
 				Description: "Clustering policy. Possible values: EnterpriseCluster, OSSCluster.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Database.Properties.ClusteringPolicy").Transform(ptrToString),
+				Transform:   transform.FromField("Database.Properties.ClusteringPolicy"),
 			},
 			{
 				Name:        "eviction_policy",
 				Description: "Redis eviction policy. Possible values: AllKeysLFU, AllKeysLRU, AllKeysRandom, VolatileLRU, VolatileLFU, VolatileTTL, VolatileRandom, NoEviction.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Database.Properties.EvictionPolicy").Transform(ptrToString),
+				Transform:   transform.FromField("Database.Properties.EvictionPolicy"),
 			},
 			{
 				Name:        "access_keys_authentication",
 				Description: "Whether access with access keys is enabled. Possible values: Enabled, Disabled.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Database.Properties.AccessKeysAuthentication").Transform(ptrToString),
+				Transform:   transform.FromField("Database.Properties.AccessKeysAuthentication"),
 			},
 			{
 				Name:        "defer_upgrade",
 				Description: "Option to defer upgrade when newest version is released. Possible values: Deferred, NotDeferred.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Database.Properties.DeferUpgrade").Transform(ptrToString),
+				Transform:   transform.FromField("Database.Properties.DeferUpgrade"),
 			},
 			{
 				Name:        "persistence",
@@ -183,8 +183,17 @@ func listRedisEnterpriseDatabases(ctx context.Context, d *plugin.QueryData, h *p
 	plugin.Logger(ctx).Trace("listRedisEnterpriseDatabases")
 
 	cluster := h.Item.(armredisenterprise.Cluster)
+
+	// Safety check, as in other child tables
+	if cluster.ID == nil || cluster.Name == nil {
+		return nil, nil
+	}
+	idParts := strings.Split(*cluster.ID, "/")
+	if len(idParts) < 5 {
+		return nil, nil
+	}
 	clusterName := cluster.Name
-	resourceGroup := &strings.Split(*cluster.ID, "/")[4]
+	resourceGroup := &idParts[4]
 
 	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
@@ -248,21 +257,23 @@ func getRedisEnterpriseDatabase(ctx context.Context, d *plugin.QueryData, h *plu
 		return nil, err
 	}
 
-	// Fetch the parent cluster to get Location
+	// The cluster lookup is only needed to populate the region; if it fails,
+	// still return the database with a null region.
+	var location *string
 	clusterClient, err := armredisenterprise.NewClient(session.SubscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
-		plugin.Logger(ctx).Error("azure_redis_enterprise_database.getRedisEnterpriseDatabase", "cluster_client_error", err)
-		return nil, err
-	}
-
-	cluster, err := clusterClient.Get(ctx, resourceGroup, clusterName, nil)
-	if err != nil {
-		plugin.Logger(ctx).Error("azure_redis_enterprise_database.getRedisEnterpriseDatabase", "cluster_api_error", err)
-		return nil, err
+		plugin.Logger(ctx).Warn("azure_redis_enterprise_database.getRedisEnterpriseDatabase", "cluster_client_error", err)
+	} else {
+		cluster, err := clusterClient.Get(ctx, resourceGroup, clusterName, nil)
+		if err != nil {
+			plugin.Logger(ctx).Warn("azure_redis_enterprise_database.getRedisEnterpriseDatabase", "cluster_api_error", err)
+		} else {
+			location = cluster.Location
+		}
 	}
 
 	if db.ID != nil {
-		return redisEnterpriseDatabaseInfo{db.Database, &clusterName, &resourceGroup, cluster.Location}, nil
+		return redisEnterpriseDatabaseInfo{db.Database, &clusterName, &resourceGroup, location}, nil
 	}
 
 	return nil, nil

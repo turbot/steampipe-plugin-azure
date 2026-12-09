@@ -4,9 +4,9 @@ import (
 	"context"
 
 	armredisenterprise "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/redisenterprise/armredisenterprise/v4"
-	"github.com/turbot/steampipe-plugin-sdk/v5/grpc/proto"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin"
-	"github.com/turbot/steampipe-plugin-sdk/v5/plugin/transform"
+	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
+	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 )
 
 //// TABLE DEFINITION
@@ -52,21 +52,21 @@ func tableAzureRedisEnterpriseCluster(_ context.Context) *plugin.Table {
 			},
 			{
 				Name:        "kind",
-				Description: "Distinguishes the kind of cluster. Possible values: Redis, RedisEnterprise.",
+				Description: "Distinguishes the kind of cluster. Possible values: v1, v2.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Kind").Transform(ptrToString),
+				Transform:   transform.FromField("Kind"),
 			},
 			{
 				Name:        "provisioning_state",
 				Description: "Current provisioning status of the cluster.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.ProvisioningState").Transform(ptrToString),
+				Transform:   transform.FromField("Properties.ProvisioningState"),
 			},
 			{
 				Name:        "resource_state",
 				Description: "Current resource status of the cluster.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.ResourceState").Transform(ptrToString),
+				Transform:   transform.FromField("Properties.ResourceState"),
 			},
 			{
 				Name:        "redis_version",
@@ -84,31 +84,31 @@ func tableAzureRedisEnterpriseCluster(_ context.Context) *plugin.Table {
 				Name:        "minimum_tls_version",
 				Description: "The minimum TLS version for the cluster to support, e.g. '1.2'.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.MinimumTLSVersion").Transform(ptrToString),
+				Transform:   transform.FromField("Properties.MinimumTLSVersion"),
 			},
 			{
 				Name:        "high_availability",
 				Description: "Enabled by default. If disabled, the data set is not replicated.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.HighAvailability").Transform(ptrToString),
+				Transform:   transform.FromField("Properties.HighAvailability"),
 			},
 			{
 				Name:        "public_network_access",
 				Description: "Whether or not public network traffic can access the cluster. Possible values: Enabled, Disabled.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.PublicNetworkAccess").Transform(ptrToString),
+				Transform:   transform.FromField("Properties.PublicNetworkAccess"),
 			},
 			{
 				Name:        "redundancy_mode",
 				Description: "Explains the current redundancy strategy of the cluster.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("Properties.RedundancyMode").Transform(ptrToString),
+				Transform:   transform.FromField("Properties.RedundancyMode"),
 			},
 			{
 				Name:        "sku_name",
 				Description: "The type of RedisEnterprise cluster to deploy.",
 				Type:        proto.ColumnType_STRING,
-				Transform:   transform.FromField("SKU.Name").Transform(ptrToString),
+				Transform:   transform.FromField("SKU.Name"),
 			},
 			{
 				Name:        "sku_capacity",
@@ -198,8 +198,6 @@ func listRedisEnterpriseClusters(ctx context.Context, d *plugin.QueryData, _ *pl
 		return nil, err
 	}
 
-	d.WaitForListRateLimit(ctx)
-
 	client, err := armredisenterprise.NewClient(session.SubscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
 		plugin.Logger(ctx).Error("azure_redis_enterprise_cluster.listRedisEnterpriseClusters", "client_error", err)
@@ -208,6 +206,7 @@ func listRedisEnterpriseClusters(ctx context.Context, d *plugin.QueryData, _ *pl
 
 	pager := client.NewListPager(nil)
 	for pager.More() {
+		d.WaitForListRateLimit(ctx)
 		result, err := pager.NextPage(ctx)
 		if err != nil {
 			plugin.Logger(ctx).Error("azure_redis_enterprise_cluster.listRedisEnterpriseClusters", "api_error", err)
