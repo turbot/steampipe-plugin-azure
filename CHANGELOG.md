@@ -1,3 +1,9 @@
+## [1.19.1] - 2026-12-08
+
+### Security
+
+- Bump github.com/golang-jwt/jwt/v4 from 4.5.0 to 4.5.2 in the go_modules group across 1 directory. (#1032)
+
 ## v1.19.0 [2026-12-02]
 
 _Deprecations_
