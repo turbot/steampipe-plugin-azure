@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Azure/azure-sdk-for-go/profiles/latest/keyvault/mgmt/keyvault"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 	secret "github.com/Azure/azure-sdk-for-go/services/keyvault/v7.1/keyvault"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
@@ -163,7 +163,7 @@ func tableAzureKeyVaultSecret(_ context.Context) *plugin.Table {
 
 func listKeyVaultSecrets(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	// Get the details of key vault
-	vault := h.Item.(keyvault.Resource)
+	vault := h.Item.(*armkeyvault.Vault)
 
 	// Create session
 	session, err := GetNewSession(ctx, d, "VAULT")
@@ -273,32 +273,35 @@ func getTurbotData(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateDa
 	vaultName := strings.Split(splitID[2], ".")[0]
 
 	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_secret.getTurbotData", "session_error", err)
 		return nil, err
 	}
 	subscriptionID := session.SubscriptionID
 
-	client := keyvault.NewVaultsClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
-	maxResults := int32(100)
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
-
-	op, err := client.List(ctx, &maxResults)
+	client, err := armkeyvault.NewVaultsClient(subscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_secret.getTurbotData", "client_error", err)
 		return nil, err
 	}
 
 	var vaultID, location string
-	for _, i := range op.Values() {
-		// The secret ID contains the Vault Name in lowercase, and here we are extracting the vault name by splitting the secret ID.
-		// However, if the vault name is in camel case, the current condition will not match, leading to a runtime error: index out of range [4].
-		// To address this issue, we should include a ToLower() check to ensure consistency and prevent potential errors.
-		if strings.ToLower(*i.Name) == vaultName {
-			vaultID = *i.ID
-			location = *i.Location
+	pager := client.NewListBySubscriptionPager(nil)
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			plugin.Logger(ctx).Error("azure_key_vault_secret.getTurbotData", "api_error", err)
+			return nil, err
+		}
+		for _, i := range page.Value {
+			// The secret ID contains the Vault Name in lowercase, and here we are extracting the vault name by splitting the secret ID.
+			// However, if the vault name is in camel case, the current condition will not match, leading to a runtime error: index out of range [4].
+			// To address this issue, we should include a ToLower() check to ensure consistency and prevent potential errors.
+			if strings.ToLower(*i.Name) == vaultName {
+				vaultID = *i.ID
+				location = *i.Location
+			}
 		}
 	}
 	splitVaultID := strings.Split(vaultID, "/")
