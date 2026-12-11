@@ -23,7 +23,16 @@
     ]
   },
   "chores": {
-    "security-audit": { "off": true },
+    "security-audit": {
+      "when": "wed week 3",
+      "areas": [
+        "Azure credential loading: client secret, certificate, federated token, username and password (azure/service.go)",
+        "connection config and the credentials it accepts (azure/connection_config.go)",
+        "Azure CLI process calls that look up the subscription (azure/service.go)",
+        "Key Vault secret reads (azure/table_azure_key_vault_secret.go)",
+        "release and pull request workflows with secrets (.github/workflows)"
+      ]
+    },
     "secret-scan": { "off": true }
   }
 }
