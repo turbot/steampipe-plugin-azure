@@ -1,3 +1,7 @@
+## [1.19.2] - 2026-12-15
+
+This release changes only internal code, with nothing a user sees.
+
 ## [1.19.1] - 2026-12-08
 
 ### Security
