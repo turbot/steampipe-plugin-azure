@@ -3,7 +3,7 @@ package azure
 import (
 	"context"
 
-	"github.com/Azure/azure-sdk-for-go/profiles/latest/keyvault/mgmt/keyvault"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/keyvault/armkeyvault/v2"
 
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
@@ -62,13 +62,13 @@ func tableAzureKeyVaultDeletedVault(_ context.Context) *plugin.Table {
 				Name:        "deletion_date",
 				Description: "The deleted date of the vault.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("Properties.DeletionDate").Transform(convertDateToTime),
+				Transform:   transform.FromField("Properties.DeletionDate"),
 			},
 			{
 				Name:        "scheduled_purge_date",
 				Description: "The scheduled purged date of the vault.",
 				Type:        proto.ColumnType_TIMESTAMP,
-				Transform:   transform.FromField("Properties.ScheduledPurgeDate").Transform(convertDateToTime),
+				Transform:   transform.FromField("Properties.ScheduledPurgeDate"),
 			},
 
 			// Steampipe standard columns
@@ -111,40 +111,29 @@ func tableAzureKeyVaultDeletedVault(_ context.Context) *plugin.Table {
 //// LIST FUNCTION
 
 func listKeyVaultDeletedVaults(ctx context.Context, d *plugin.QueryData, _ *plugin.HydrateData) (interface{}, error) {
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
+	session, err := GetNewSessionUpdated(ctx, d)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_deleted_vault.listKeyVaultDeletedVaults", "session_error", err)
 		return nil, err
 	}
-	subscriptionID := session.SubscriptionID
 
-	keyVaultClient := keyvault.NewVaultsClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	keyVaultClient.Authorizer = session.Authorizer
-
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &keyVaultClient, d.Connection)
-
-	result, err := keyVaultClient.ListDeleted(ctx)
+	client, err := armkeyvault.NewVaultsClient(session.SubscriptionID, session.Cred, session.ClientOptions)
 	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_deleted_vault.listKeyVaultDeletedVaults", "client_error", err)
 		return nil, err
 	}
-	for _, deletedVault := range result.Values() {
-		d.StreamListItem(ctx, deletedVault)
-		// Check if context has been cancelled or if the limit has been hit (if specified)
-		// if there is a limit, it will return the number of rows required to reach this limit
-		if d.RowsRemaining(ctx) == 0 {
-			return nil, nil
-		}
-	}
 
-	for result.NotDone() {
+	pager := client.NewListDeletedPager(nil)
+	for pager.More() {
 		// Wait for rate limiting
 		d.WaitForListRateLimit(ctx)
 
-		err = result.NextWithContext(ctx)
+		page, err := pager.NextPage(ctx)
 		if err != nil {
+			plugin.Logger(ctx).Error("azure_key_vault_deleted_vault.listKeyVaultDeletedVaults", "api_error", err)
 			return nil, err
 		}
-		for _, deletedVault := range result.Values() {
+		for _, deletedVault := range page.Value {
 			d.StreamListItem(ctx, deletedVault)
 			// Check if context has been cancelled or if the limit has been hit (if specified)
 			// if there is a limit, it will return the number of rows required to reach this limit
@@ -152,23 +141,15 @@ func listKeyVaultDeletedVaults(ctx context.Context, d *plugin.QueryData, _ *plug
 				return nil, nil
 			}
 		}
-
 	}
 
-	return nil, err
+	return nil, nil
 }
 
 //// HYDRATE FUNCTIONS
 
 func getKeyVaultDeletedVault(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	plugin.Logger(ctx).Trace("getKeyVaultDeletedVault")
-
-	// Create session
-	session, err := GetNewSession(ctx, d, "MANAGEMENT")
-	if err != nil {
-		return nil, err
-	}
-	subscriptionID := session.SubscriptionID
 
 	name := d.EqualsQuals["name"].GetStringValue()
 	region := d.EqualsQuals["region"].GetStringValue()
@@ -178,13 +159,20 @@ func getKeyVaultDeletedVault(ctx context.Context, d *plugin.QueryData, h *plugin
 		return nil, nil
 	}
 
-	client := keyvault.NewVaultsClientWithBaseURI(session.ResourceManagerEndpoint, subscriptionID)
-	client.Authorizer = session.Authorizer
+	// Create session
+	session, err := GetNewSessionUpdated(ctx, d)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_deleted_vault.getKeyVaultDeletedVault", "session_error", err)
+		return nil, err
+	}
 
-	// Apply Retry rule
-	ApplyRetryRules(ctx, &client, d.Connection)
+	client, err := armkeyvault.NewVaultsClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_key_vault_deleted_vault.getKeyVaultDeletedVault", "client_error", err)
+		return nil, err
+	}
 
-	op, err := client.GetDeleted(ctx, name, region)
+	op, err := client.GetDeleted(ctx, name, region, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +180,7 @@ func getKeyVaultDeletedVault(ctx context.Context, d *plugin.QueryData, h *plugin
 	// In some cases resource does not give any notFound error
 	// instead of notFound error, it returns empty data
 	if op.ID != nil {
-		return op, nil
+		return &op.DeletedVault, nil
 	}
 
 	return nil, nil
