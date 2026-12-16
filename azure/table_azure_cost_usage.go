@@ -112,7 +112,10 @@ func buildCostUsageInputFromQuals(ctx context.Context, d *plugin.QueryData) (arm
 	granularity := strings.ToUpper(d.EqualsQuals["granularity"].GetStringValue())
 
 	// Get scope from quals, default to placeholder if not provided
-	scope := d.EqualsQualString("scope")
+	scope, err := costScopeQual(d)
+	if err != nil {
+		return armcostmanagement.QueryDefinition{}, "", "", "", []string{}, err
+	}
 	if scope == "" {
 		scope = "/subscriptions/placeholder" // Will be resolved in streamCostAndUsage
 	}
