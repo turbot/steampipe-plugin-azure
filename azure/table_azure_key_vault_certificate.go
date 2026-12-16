@@ -211,13 +211,17 @@ func listKeyVaultCertificates(ctx context.Context, d *plugin.QueryData, h *plugi
 		return nil, nil
 	}
 
+	vaultURI, ok := keyVaultDataPlaneURI(*vault.Name)
+	if !ok {
+		return nil, nil
+	}
+
 	// Create session
 	session, err := GetNewSession(ctx, d, "VAULT")
 	if err != nil {
 		plugin.Logger(ctx).Error("azure_key_vault_certificate.listKeyVaultCertificates", "session_error", err)
 		return nil, err
 	}
-	vaultURI := "https://" + *vault.Name + ".vault.azure.net/"
 
 	client := keyvault.New()
 	client.Authorizer = session.Authorizer

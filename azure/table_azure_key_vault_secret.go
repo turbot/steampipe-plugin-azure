@@ -165,13 +165,17 @@ func listKeyVaultSecrets(ctx context.Context, d *plugin.QueryData, h *plugin.Hyd
 	// Get the details of key vault
 	vault := h.Item.(keyvault.Resource)
 
+	vaultURI, ok := keyVaultDataPlaneURI(*vault.Name)
+	if !ok {
+		return nil, nil
+	}
+
 	// Create session
 	session, err := GetNewSession(ctx, d, "VAULT")
 	if err != nil {
 		return nil, err
 	}
 
-	vaultURI := "https://" + *vault.Name + ".vault.azure.net/"
 	maxResults := int32(25)
 
 	client := secret.New()
