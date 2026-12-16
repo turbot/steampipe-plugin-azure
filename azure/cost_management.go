@@ -324,7 +324,10 @@ func streamCostAndUsage(ctx context.Context, d *plugin.QueryData, queryDef armco
 	// Resolve scope if it's a placeholder or extract from quals
 	if scope == "/subscriptions/placeholder" {
 		// Check if scope is provided in quals
-		scopeQual := d.EqualsQualString("scope")
+		scopeQual, err := costScopeQual(d)
+		if err != nil {
+			return nil, err
+		}
 		if scopeQual != "" {
 			scope = scopeQual
 		} else {
@@ -535,7 +538,10 @@ func processQueryResults(result *armcostmanagement.QueryResult, scope string, ro
 // buildForecastQueryInput builds input parameters specifically for forecast tables
 func buildForecastQueryInput(ctx context.Context, d *plugin.QueryData, granularity string) (armcostmanagement.ForecastDefinition, string, error) {
 	// Get scope from quals
-	scope := d.EqualsQualString("scope")
+	scope, err := costScopeQual(d)
+	if err != nil {
+		return armcostmanagement.ForecastDefinition{}, "", err
+	}
 	if scope == "" {
 		// Get subscription ID
 		subscriptionID, err := getSubscriptionID(ctx, d, nil)
@@ -738,7 +744,10 @@ func streamForecastResults(ctx context.Context, d *plugin.QueryData, result *arm
 // buildCostQueryInput is a common function to build input parameters for all cost tables
 func buildCostQueryInput(ctx context.Context, d *plugin.QueryData, granularity string, groupingNames []string) (armcostmanagement.QueryDefinition, string, error) {
 	// Get scope from quals, default to placeholder if not provided
-	scope := d.EqualsQualString("scope")
+	scope, err := costScopeQual(d)
+	if err != nil {
+		return armcostmanagement.QueryDefinition{}, "", err
+	}
 	if scope == "" {
 		scope = "/subscriptions/placeholder" // Will be resolved in streamCostAndUsage
 	}

@@ -1,3 +1,23 @@
+## [1.19.3] - 2026-12-16
+
+### Security
+
+- Fixed the `azure_key_vault_secret` and `azure_key_vault_certificate` tables to return no row for a `vault_name` that cannot be a Key Vault name, instead of sending a request, with its Key Vault token, to the host that name points at. (#1070)
+
+### Bug fixes
+
+- Fixed the Azure cost tables to refuse a `scope` qual outside the documented scope forms with an error naming them, instead of sending it to Azure and returning a confusing API error. (#1072)
+
+## [1.19.2] - 2026-12-15
+
+This release changes only internal code, with nothing a user sees.
+
+## [1.19.1] - 2026-12-08
+
+### Security
+
+- Bump github.com/golang-jwt/jwt/v4 from 4.5.0 to 4.5.2 in the go_modules group across 1 directory. (#1032)
+
 ## v1.19.0 [2026-12-02]
 
 _Deprecations_

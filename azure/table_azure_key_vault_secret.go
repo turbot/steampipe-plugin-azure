@@ -165,13 +165,17 @@ func listKeyVaultSecrets(ctx context.Context, d *plugin.QueryData, h *plugin.Hyd
 	// Get the details of key vault
 	vault := h.Item.(keyvault.Resource)
 
+	vaultURI, ok := keyVaultDataPlaneURI(*vault.Name)
+	if !ok {
+		return nil, nil
+	}
+
 	// Create session
 	session, err := GetNewSession(ctx, d, "VAULT")
 	if err != nil {
 		return nil, err
 	}
 
-	vaultURI := "https://" + *vault.Name + ".vault.azure.net/"
 	maxResults := int32(25)
 
 	client := secret.New()
@@ -237,6 +241,12 @@ func getKeyVaultSecret(ctx context.Context, d *plugin.QueryData, h *plugin.Hydra
 		name = d.EqualsQuals["name"].GetStringValue()
 	}
 
+	// A name no Key Vault can have gets no row, before any session or request
+	vaultURI, ok := keyVaultDataPlaneURI(vaultName)
+	if !ok {
+		return nil, nil
+	}
+
 	// Create session
 	session, err := GetNewSession(ctx, d, "VAULT")
 	if err != nil {
@@ -248,8 +258,6 @@ func getKeyVaultSecret(ctx context.Context, d *plugin.QueryData, h *plugin.Hydra
 
 	// Apply Retry rule
 	ApplyRetryRules(ctx, &client, d.Connection)
-
-	vaultURI := "https://" + vaultName + ".vault.azure.net/"
 
 	op, err := client.GetSecret(ctx, vaultURI, name, "")
 	if err != nil {
