@@ -77,3 +77,33 @@ select
 from
   azure_recovery_services_backup_job;
 ```
+### List the storage account of each file share backup job
+Tie each Azure Files backup job to the storage account holding the backed-up file share, for example to find the last backup status of every storage account protected by a vault.
+
+```sql+postgres
+select
+  name,
+  vault_name,
+  properties ->> 'EntityFriendlyName' as file_share,
+  properties ->> 'StorageAccountName' as storage_account_name,
+  properties ->> 'Status' as status,
+  properties ->> 'EndTime' as end_time
+from
+  azure_recovery_services_backup_job
+where
+  properties ->> 'BackupManagementType' = 'AzureStorage';
+```
+
+```sql+sqlite
+select
+  name,
+  vault_name,
+  json_extract(properties, '$.EntityFriendlyName') as file_share,
+  json_extract(properties, '$.StorageAccountName') as storage_account_name,
+  json_extract(properties, '$.Status') as status,
+  json_extract(properties, '$.EndTime') as end_time
+from
+  azure_recovery_services_backup_job
+where
+  json_extract(properties, '$.BackupManagementType') = 'AzureStorage';
+```
