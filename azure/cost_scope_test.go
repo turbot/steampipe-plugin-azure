@@ -59,26 +59,36 @@ var invalidCostScopes = map[string]string{
 	"a billing sub-scope on a group":    "/providers/Microsoft.Management/managementGroups/g1/billingProfiles/bp1",
 }
 
-func TestValidateCostScope_AcceptsEachDocumentedForm(t *testing.T) {
+// costTableScope runs the input builder the cost tables share with the given scope qual
+// (none when empty) and returns the scope it resolved and its error. The QueryData has no
+// connection or cache, so a builder that went on to a session or a request would panic.
+func costTableScope(scope string) (string, error) {
+	_, d := costScopeQuery(scope)
+	_, got, err := buildCostQueryInput(context.Background(), d, "DAILY", []string{"ServiceName"})
+	return got, err
+}
+
+func TestCostTable_AcceptsEachDocumentedScopeForm(t *testing.T) {
 	for name, scope := range validCostScopes {
 		t.Run(name, func(t *testing.T) {
-			if err := validateCostScope(scope); err != nil {
-				t.Fatalf("validateCostScope(%q) = %v; want nil", scope, err)
+			got, err := costTableScope(scope)
+			if err != nil || got != scope {
+				t.Fatalf("scope %q = %q, %v; want it accepted as given", scope, got, err)
 			}
 		})
 	}
 }
 
-func TestValidateCostScope_RefusesAMalformedValueNamingTheForms(t *testing.T) {
+func TestCostTable_RefusesAMalformedScopeNamingTheForms(t *testing.T) {
 	for name, scope := range invalidCostScopes {
 		t.Run(name, func(t *testing.T) {
-			err := validateCostScope(scope)
+			_, err := costTableScope(scope)
 			if err == nil {
-				t.Fatalf("validateCostScope(%q) = nil; want an error", scope)
+				t.Fatalf("scope %q was accepted; want an error", scope)
 			}
-			for _, form := range []string{"/subscriptions/{subscriptionId}", "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}", "managementGroups/{managementGroupId}", "billingAccounts/{billingAccountId}"} {
+			for _, form := range []string{"invalid scope", "/subscriptions/{subscriptionId}", "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}", "managementGroups/{managementGroupId}", "billingAccounts/{billingAccountId}"} {
 				if !strings.Contains(err.Error(), form) {
-					t.Errorf("error %q does not name the form %q", err, form)
+					t.Errorf("error %q does not name %q", err, form)
 				}
 			}
 		})
@@ -93,11 +103,10 @@ func costScopeQuery(scope string) (context.Context, *plugin.QueryData) {
 	if scope != "" {
 		quals["scope"] = &proto.QualValue{Value: &proto.QualValue_StringValue{StringValue: scope}}
 	}
-	return ctx, &plugin.QueryData{EqualsQuals: quals}
+	return ctx, &plugin.QueryData{EqualsQuals: quals, QueryContext: &plugin.QueryContext{}, Table: &plugin.Table{List: &plugin.ListConfig{}}}
 }
 
-// A bad scope has to stop every cost table's input builder before a session or a request:
-// the QueryData has no connection or cache, so reaching either would panic.
+// A bad scope has to stop every cost table's input builder, before a session or a request.
 func TestCostTableInputs_RefuseABadScopeBeforeAnyRequest(t *testing.T) {
 	bad := "/subscriptions/" + costTestSub + "/resourceGroups/.."
 
@@ -126,19 +135,11 @@ func TestCostTableInputs_RefuseABadScopeBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-func TestCostScopeQual_NoQualKeepsTheDefault(t *testing.T) {
-	_, d := costScopeQuery("")
-	scope, err := costScopeQual(d)
-	if scope != "" || err != nil {
-		t.Fatalf("costScopeQual with no scope qual = %q, %v; want \"\", nil", scope, err)
-	}
-}
-
-func TestCostScopeQual_PassesADocumentedScopeAsGiven(t *testing.T) {
-	want := "/subscriptions/" + costTestSub + "/resourceGroups/rg1"
-	_, d := costScopeQuery(want)
-	scope, err := costScopeQual(d)
-	if scope != want || err != nil {
-		t.Fatalf("costScopeQual = %q, %v; want %q, nil", scope, err, want)
+// With no scope qual the builder keeps the default, which streamCostAndUsage resolves to the
+// connection's subscription.
+func TestCostTable_NoScopeQualKeepsTheDefault(t *testing.T) {
+	got, err := costTableScope("")
+	if err != nil || got != "/subscriptions/placeholder" {
+		t.Fatalf("no scope qual = %q, %v; want the default placeholder and no error", got, err)
 	}
 }
