@@ -298,6 +298,12 @@ func getKeyVaultCertificate(ctx context.Context, d *plugin.QueryData, h *plugin.
 		name = d.EqualsQuals["name"].GetStringValue()
 	}
 
+	// A name no Key Vault can have gets no row, before any session or request
+	vaultURI, ok := keyVaultDataPlaneURI(vaultName)
+	if !ok {
+		return nil, nil
+	}
+
 	// Create session
 	session, err := GetNewSession(ctx, d, "VAULT")
 	if err != nil {
@@ -310,8 +316,6 @@ func getKeyVaultCertificate(ctx context.Context, d *plugin.QueryData, h *plugin.
 
 	// Apply Retry rule
 	ApplyRetryRules(ctx, &client, d.Connection)
-
-	vaultURI := "https://" + vaultName + ".vault.azure.net/"
 
 	op, err := client.GetCertificate(ctx, vaultURI, name, "")
 	if err != nil {
