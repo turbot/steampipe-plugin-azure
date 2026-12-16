@@ -139,7 +139,7 @@ func tableAzureKeyVaultKey(_ context.Context) *plugin.Table {
 				Description: "A list of key operations.",
 				Type:        proto.ColumnType_JSON,
 				Hydrate:     getKeyVaultKey,
-				Transform:   transform.FromField("Properties.KeyOps"),
+				Transform:   transform.FromField("Properties.KeyOps").Transform(transform.NullIfZeroValue),
 			},
 			{
 				Name:        "rotation_policy",

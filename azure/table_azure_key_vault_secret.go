@@ -288,7 +288,7 @@ func getTurbotData(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateDa
 
 	var vaultID, location string
 	pager := client.NewListBySubscriptionPager(nil)
-	for pager.More() {
+	for pager.More() && vaultID == "" {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
 			plugin.Logger(ctx).Error("azure_key_vault_secret.getTurbotData", "api_error", err)
@@ -301,6 +301,7 @@ func getTurbotData(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateDa
 			if strings.ToLower(*i.Name) == vaultName {
 				vaultID = *i.ID
 				location = *i.Location
+				break
 			}
 		}
 	}

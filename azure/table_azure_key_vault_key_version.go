@@ -157,7 +157,7 @@ func tableAzureKeyVaultKeyVersion(_ context.Context) *plugin.Table {
 				Description: "A list of key operations.",
 				Type:        proto.ColumnType_JSON,
 				Hydrate:     getKeyVaultKeyVersion,
-				Transform:   transform.FromField("Properties.KeyOps"),
+				Transform:   transform.FromField("Properties.KeyOps").Transform(transform.NullIfZeroValue),
 			},
 
 			// Steampipe standard columns
