@@ -6,6 +6,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/profiles/latest/servicebus/mgmt/servicebus"
 	"github.com/Azure/azure-sdk-for-go/profiles/preview/preview/monitor/mgmt/insights"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/servicebus/armservicebus/v2"
 
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
@@ -118,6 +119,20 @@ func tableAzureServiceBusNamespace(_ context.Context) *plugin.Table {
 				Description: "The time the namespace was updated.",
 				Type:        proto.ColumnType_TIMESTAMP,
 				Transform:   transform.FromField("SBNamespaceProperties.UpdatedAt").Transform(convertDateToTime),
+			},
+			{
+				Name:        "minimum_tls_version",
+				Description: "The minimum TLS version the namespace enforces: 1.2 or 1.3. A namespace still set to 1.0 or 1.1 reports 1.2, since the service no longer accepts them.",
+				Type:        proto.ColumnType_STRING,
+				Hydrate:     getServiceBusNamespaceTLSProperties,
+				Transform:   transform.FromField("Properties.MinimumTLSVersion"),
+			},
+			{
+				Name:        "public_network_access",
+				Description: "Whether the namespace accepts traffic from public networks: Enabled, Disabled or SecuredByPerimeter.",
+				Type:        proto.ColumnType_STRING,
+				Hydrate:     getServiceBusNamespaceTLSProperties,
+				Transform:   transform.FromField("Properties.PublicNetworkAccess"),
 			},
 			{
 				Name:        "diagnostic_settings",
@@ -299,6 +314,36 @@ func getServiceBusNamespaceNetworkRuleSet(ctx context.Context, d *plugin.QueryDa
 	}
 
 	return op, nil
+}
+
+// getServiceBusNamespaceTLSProperties reads the namespace with the track 2 SDK at namespaceTLSAPIVersion,
+// which carries minimumTlsVersion and publicNetworkAccess; the track 1 profile used for listing predates them.
+func getServiceBusNamespaceTLSProperties(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
+	data := h.Item.(servicebus.SBNamespace)
+	if data.ID == nil || data.Name == nil {
+		return nil, nil
+	}
+	resourceGroup := strings.Split(*data.ID, "/")[4]
+
+	session, err := GetNewSessionUpdated(ctx, d)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_servicebus_namespace.getServiceBusNamespaceTLSProperties", "session_error", err)
+		return nil, err
+	}
+
+	client, err := armservicebus.NewNamespacesClient(session.SubscriptionID, session.Cred, withAPIVersion(session.ClientOptions, namespaceTLSAPIVersion))
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_servicebus_namespace.getServiceBusNamespaceTLSProperties", "client_error", err)
+		return nil, err
+	}
+
+	resp, err := client.Get(ctx, resourceGroup, *data.Name, nil)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_servicebus_namespace.getServiceBusNamespaceTLSProperties", "api_error", err)
+		return nil, err
+	}
+
+	return &resp.SBNamespace, nil
 }
 
 func listServiceBusNamespaceDiagnosticSettings(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
