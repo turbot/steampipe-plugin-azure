@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/profiles/latest/cosmos-db/mgmt/documentdb"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cosmos/armcosmos/v3"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
 
@@ -174,6 +175,13 @@ func tableAzureCosmosDBAccount(_ context.Context) *plugin.Table {
 				Description: "Indicates whether requests from Public Network are allowed.",
 				Type:        proto.ColumnType_STRING,
 				Transform:   transform.FromField("DatabaseAccount.DatabaseAccountGetProperties.PublicNetworkAccess").Transform(transform.ToString),
+			},
+			{
+				Name:        "minimal_tls_version",
+				Description: "The minimum TLS version the account accepts: Tls (1.0), Tls11 or Tls12. The service default is Tls12.",
+				Type:        proto.ColumnType_STRING,
+				Hydrate:     getCosmosDBAccountTLSProperties,
+				Transform:   transform.FromField("Properties.MinimalTLSVersion"),
 			},
 			{
 				Name:        "server_version",
@@ -354,6 +362,35 @@ func getCosmosDBAccount(ctx context.Context, d *plugin.QueryData, h *plugin.Hydr
 	}
 
 	return databaseAccountInfo{op, op.Name, &resourceGroup}, nil
+}
+
+// getCosmosDBAccountTLSProperties reads the account with the track 2 SDK, whose API version carries
+// minimalTlsVersion; the track 1 profile used for listing predates it.
+func getCosmosDBAccountTLSProperties(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
+	info := h.Item.(databaseAccountInfo)
+	if info.Name == nil || info.ResourceGroup == nil {
+		return nil, nil
+	}
+
+	session, err := GetNewSessionUpdated(ctx, d)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_cosmosdb_account.getCosmosDBAccountTLSProperties", "session_error", err)
+		return nil, err
+	}
+
+	client, err := armcosmos.NewDatabaseAccountsClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_cosmosdb_account.getCosmosDBAccountTLSProperties", "client_error", err)
+		return nil, err
+	}
+
+	resp, err := client.Get(ctx, *info.ResourceGroup, *info.Name, nil)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_cosmosdb_account.getCosmosDBAccountTLSProperties", "api_error", err)
+		return nil, err
+	}
+
+	return &resp.DatabaseAccountGetResults, nil
 }
 
 //// TRANSFORM FUNCTIONS

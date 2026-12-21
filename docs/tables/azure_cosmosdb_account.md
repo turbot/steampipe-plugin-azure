@@ -229,3 +229,29 @@ from
   json_each(json_extract(a.restore_parameters, '$.databasesToRestore')) as d,
   json_each(json_extract(d.value, '$.collectionNames')) as c;
 ```
+### List database accounts that accept TLS versions below 1.2
+Find accounts whose minimum TLS version still allows TLS 1.0 or 1.1. Hybrid post-quantum key exchange needs TLS 1.3, so this is also the first step of a post-quantum readiness check.
+
+```sql+postgres
+select
+  name,
+  resource_group,
+  region,
+  minimal_tls_version
+from
+  azure_cosmosdb_account
+where
+  minimal_tls_version in ('Tls', 'Tls11');
+```
+
+```sql+sqlite
+select
+  name,
+  resource_group,
+  region,
+  minimal_tls_version
+from
+  azure_cosmosdb_account
+where
+  minimal_tls_version in ('Tls', 'Tls11');
+```
