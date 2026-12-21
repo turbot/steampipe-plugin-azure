@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/profiles/latest/cdn/mgmt/cdn"
-	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cdn/armcdn/v2"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cdn/armcdn/v4"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
@@ -100,6 +100,30 @@ func tableAzureCDNFrontDoorCustomDomain(_ context.Context) *plugin.Table {
 				Description: "The JSON object that contains the properties to secure the domain.",
 				Type:        proto.ColumnType_JSON,
 				Transform:   transform.FromField("Properties.TLSSettings"),
+			},
+			{
+				Name:        "minimum_tls_version",
+				Description: "The minimum TLS protocol version for HTTPS on the domain: TLS10, TLS12 or TLS13.",
+				Type:        proto.ColumnType_STRING,
+				Transform:   transform.FromField("Properties.TLSSettings.MinimumTLSVersion"),
+			},
+			{
+				Name:        "cipher_suite_set_type",
+				Description: "The cipher suite set used for HTTPS on the domain, for example TLS12_2023 or Customized.",
+				Type:        proto.ColumnType_STRING,
+				Transform:   transform.FromField("Properties.TLSSettings.CipherSuiteSetType"),
+			},
+			{
+				Name:        "server_tls_group_policy",
+				Description: "The TLS key exchange group policy for HTTPS on the domain: Standard, Enhanced or Custom. Standard and Enhanced include hybrid post-quantum (ML-KEM) groups.",
+				Type:        proto.ColumnType_STRING,
+				Transform:   transform.FromField("Properties.TLSSettings.ServerTLSGroupPolicy"),
+			},
+			{
+				Name:        "server_tls_groups",
+				Description: "The TLS key exchange groups used for HTTPS on the domain when server_tls_group_policy is Custom, for example X25519MLKEM768.",
+				Type:        proto.ColumnType_JSON,
+				Transform:   transform.FromField("Properties.TLSSettings.ServerTLSGroups"),
 			},
 			{
 				Name:        "validation_properties",
