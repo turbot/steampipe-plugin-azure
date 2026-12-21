@@ -178,7 +178,7 @@ func tableAzureCosmosDBAccount(_ context.Context) *plugin.Table {
 			},
 			{
 				Name:        "minimal_tls_version",
-				Description: "The minimum TLS version the account accepts: Tls (1.0), Tls11 or Tls12. The service default is Tls12.",
+				Description: "The minimum TLS version set on the account: Tls (1.0), Tls11 or Tls12. Since TLS 1.0 and 1.1 were retired in August 2025 the service enforces at least TLS 1.2 whatever the setting.",
 				Type:        proto.ColumnType_STRING,
 				Hydrate:     getCosmosDBAccountTLSProperties,
 				Transform:   transform.FromField("Properties.MinimalTLSVersion"),
