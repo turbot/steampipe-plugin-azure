@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/eventhub/armeventhub"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/servicebus/armservicebus/v2"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
@@ -82,5 +83,20 @@ func TestEventHubNamespaceTLSColumns(t *testing.T) {
 		if got := namespaceColumnValue(t, table, column, &empty); got != nil {
 			t.Errorf("%s = %v, want nil when properties are absent", column, got)
 		}
+	}
+}
+
+func TestWithAPIVersion(t *testing.T) {
+	base := &arm.ClientOptions{}
+	base.APIVersion = "2021-11-01"
+	got := withAPIVersion(base, namespaceTLSAPIVersion)
+	if got.APIVersion != "2026-01-01" {
+		t.Errorf("APIVersion = %q, want 2026-01-01", got.APIVersion)
+	}
+	if base.APIVersion != "2021-11-01" {
+		t.Errorf("the session's own options changed to %q", base.APIVersion)
+	}
+	if withAPIVersion(nil, namespaceTLSAPIVersion).APIVersion != "2026-01-01" {
+		t.Error("nil options did not get the API version")
 	}
 }

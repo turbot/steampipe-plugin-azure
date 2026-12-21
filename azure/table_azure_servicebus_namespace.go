@@ -122,7 +122,7 @@ func tableAzureServiceBusNamespace(_ context.Context) *plugin.Table {
 			},
 			{
 				Name:        "minimum_tls_version",
-				Description: "The minimum TLS version the namespace accepts: 1.0, 1.1, 1.2 or 1.3.",
+				Description: "The minimum TLS version the namespace enforces: 1.2 or 1.3. A namespace still set to 1.0 or 1.1 reports 1.2, since the service no longer accepts them.",
 				Type:        proto.ColumnType_STRING,
 				Hydrate:     getServiceBusNamespaceTLSProperties,
 				Transform:   transform.FromField("Properties.MinimumTLSVersion"),
@@ -316,8 +316,8 @@ func getServiceBusNamespaceNetworkRuleSet(ctx context.Context, d *plugin.QueryDa
 	return op, nil
 }
 
-// getServiceBusNamespaceTLSProperties reads the namespace with the track 2 SDK, whose API version
-// carries minimumTlsVersion and publicNetworkAccess; the track 1 profile used for listing predates them.
+// getServiceBusNamespaceTLSProperties reads the namespace with the track 2 SDK at namespaceTLSAPIVersion,
+// which carries minimumTlsVersion and publicNetworkAccess; the track 1 profile used for listing predates them.
 func getServiceBusNamespaceTLSProperties(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
 	data := h.Item.(servicebus.SBNamespace)
 	if data.ID == nil || data.Name == nil {
@@ -331,7 +331,7 @@ func getServiceBusNamespaceTLSProperties(ctx context.Context, d *plugin.QueryDat
 		return nil, err
 	}
 
-	client, err := armservicebus.NewNamespacesClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	client, err := armservicebus.NewNamespacesClient(session.SubscriptionID, session.Cred, withAPIVersion(session.ClientOptions, namespaceTLSAPIVersion))
 	if err != nil {
 		plugin.Logger(ctx).Error("azure_servicebus_namespace.getServiceBusNamespaceTLSProperties", "client_error", err)
 		return nil, err
