@@ -222,3 +222,29 @@ from
   azure_servicebus_namespace as n,
   json_each(n.authorization_rules) as r;
 ```
+### List namespaces that accept TLS versions below 1.2
+Find namespaces whose minimum TLS version still allows TLS 1.0 or 1.1. Hybrid post-quantum key exchange needs TLS 1.3, so this is also the first step of a post-quantum readiness check.
+
+```sql+postgres
+select
+  name,
+  resource_group,
+  region,
+  minimum_tls_version
+from
+  azure_servicebus_namespace
+where
+  minimum_tls_version in ('1.0', '1.1');
+```
+
+```sql+sqlite
+select
+  name,
+  resource_group,
+  region,
+  minimum_tls_version
+from
+  azure_servicebus_namespace
+where
+  minimum_tls_version in ('1.0', '1.1');
+```

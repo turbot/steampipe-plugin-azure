@@ -6,6 +6,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/profiles/preview/preview/eventhub/mgmt/eventhub"
 	"github.com/Azure/azure-sdk-for-go/profiles/preview/preview/monitor/mgmt/insights"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/eventhub/armeventhub"
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin/transform"
@@ -138,6 +139,27 @@ func tableAzureEventHubNamespace(_ context.Context) *plugin.Table {
 				Description: "Enabling this property creates a standard event hubs namespace in regions supported availability zones.",
 				Type:        proto.ColumnType_BOOL,
 				Transform:   transform.FromField("EHNamespaceProperties.ZoneRedundant"),
+			},
+			{
+				Name:        "minimum_tls_version",
+				Description: "The minimum TLS version the namespace accepts: 1.0, 1.1, 1.2 or 1.3.",
+				Type:        proto.ColumnType_STRING,
+				Hydrate:     getEventHubNamespaceTLSProperties,
+				Transform:   transform.FromField("Properties.MinimumTLSVersion"),
+			},
+			{
+				Name:        "public_network_access",
+				Description: "Whether the namespace accepts traffic from public networks: Enabled, Disabled or SecuredByPerimeter.",
+				Type:        proto.ColumnType_STRING,
+				Hydrate:     getEventHubNamespaceTLSProperties,
+				Transform:   transform.FromField("Properties.PublicNetworkAccess"),
+			},
+			{
+				Name:        "disable_local_auth",
+				Description: "Whether SAS (local) authentication is disabled for the namespace.",
+				Type:        proto.ColumnType_BOOL,
+				Hydrate:     getEventHubNamespaceTLSProperties,
+				Transform:   transform.FromField("Properties.DisableLocalAuth"),
 			},
 			{
 				Name:        "diagnostic_settings",
@@ -311,6 +333,36 @@ func getNetworkRuleSet(ctx context.Context, d *plugin.QueryData, h *plugin.Hydra
 	}
 
 	return op, nil
+}
+
+// getEventHubNamespaceTLSProperties reads the namespace with the track 2 SDK, whose API version carries
+// minimumTlsVersion, publicNetworkAccess and disableLocalAuth; the track 1 profile used for listing predates them.
+func getEventHubNamespaceTLSProperties(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
+	namespace := h.Item.(eventhub.EHNamespace)
+	if namespace.ID == nil || namespace.Name == nil {
+		return nil, nil
+	}
+	resourceGroup := strings.Split(*namespace.ID, "/")[4]
+
+	session, err := GetNewSessionUpdated(ctx, d)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_eventhub_namespace.getEventHubNamespaceTLSProperties", "session_error", err)
+		return nil, err
+	}
+
+	client, err := armeventhub.NewNamespacesClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_eventhub_namespace.getEventHubNamespaceTLSProperties", "client_error", err)
+		return nil, err
+	}
+
+	resp, err := client.Get(ctx, resourceGroup, *namespace.Name, nil)
+	if err != nil {
+		plugin.Logger(ctx).Error("azure_eventhub_namespace.getEventHubNamespaceTLSProperties", "api_error", err)
+		return nil, err
+	}
+
+	return &resp.EHNamespace, nil
 }
 
 func listEventHubNamespaceDiagnosticSettings(ctx context.Context, d *plugin.QueryData, h *plugin.HydrateData) (interface{}, error) {
