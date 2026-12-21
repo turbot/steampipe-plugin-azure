@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/cloud"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/go-autorest/autorest"
 	"github.com/Azure/go-autorest/autorest/azure/auth"
@@ -155,6 +156,72 @@ func TestFederatedTokenGetter(t *testing.T) {
 			t.Errorf("error %q does not name the file", err)
 		}
 	})
+}
+
+func TestCloudConfigurationFromName(t *testing.T) {
+	tests := []struct {
+		name string
+		want cloud.Configuration
+	}{
+		{"", cloud.AzurePublic},
+		{"AZUREPUBLICCLOUD", cloud.AzurePublic},
+		{"AZURECHINACLOUD", cloud.AzureChina},
+		{"AzureChinaCloud", cloud.AzureChina},
+		{"AZUREUSGOVERNMENTCLOUD", cloud.AzureGovernment},
+		{"AzureUSGovernmentCloud", cloud.AzureGovernment},
+		{"AZUREGERMANCLOUD", cloud.AzurePublic},
+		{"unknown", cloud.AzurePublic},
+	}
+	for _, tt := range tests {
+		got := cloudConfigurationFromName(tt.name).ActiveDirectoryAuthorityHost
+		if got != tt.want.ActiveDirectoryAuthorityHost {
+			t.Errorf("cloudConfigurationFromName(%q) login host = %q, want %q", tt.name, got, tt.want.ActiveDirectoryAuthorityHost)
+		}
+	}
+}
+
+// hostRecorder is a policy.Transporter that records the host of every request
+// and fails it, so a credential never reaches a real login endpoint.
+type hostRecorder struct {
+	hosts []string
+}
+
+func (h *hostRecorder) Do(req *http.Request) (*http.Response, error) {
+	h.hosts = append(h.hosts, req.URL.Host)
+	return nil, errors.New("hostRecorder: no network in tests")
+}
+
+func TestNewFederatedTokenCredentialLoginHost(t *testing.T) {
+	for _, c := range []struct {
+		cloud cloud.Configuration
+		host  string
+	}{
+		{cloud.AzurePublic, "login.microsoftonline.com"},
+		{cloud.AzureChina, "login.chinacloudapi.cn"},
+		{cloud.AzureGovernment, "login.microsoftonline.us"},
+	} {
+		t.Run(c.host, func(t *testing.T) {
+			recorder := &hostRecorder{}
+			cred, err := newFederatedTokenCredential(
+				"00000000-0000-0000-0000-000000000000", "11111111-1111-1111-1111-111111111111", "jwt", "",
+				policy.ClientOptions{Cloud: c.cloud, Transport: recorder, Retry: policy.RetryOptions{MaxRetries: -1}},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cred.GetToken(context.Background(), policy.TokenRequestOptions{Scopes: []string{"https://management.azure.com/.default"}}); err == nil {
+				t.Fatal("expected GetToken to fail without network")
+			}
+			if len(recorder.hosts) == 0 {
+				t.Fatal("the credential sent no request")
+			}
+			for _, h := range recorder.hosts {
+				if h != c.host {
+					t.Errorf("request sent to %q, want %q", h, c.host)
+				}
+			}
+		})
+	}
 }
 
 func TestParseClientCertificate(t *testing.T) {

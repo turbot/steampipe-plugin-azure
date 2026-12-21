@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute"
 	sub "github.com/Azure/azure-sdk-for-go/profiles/latest/subscription/mgmt/subscription"
+	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/compute/armcompute"
 
 	"github.com/turbot/steampipe-plugin-sdk/v6/grpc/proto"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
@@ -103,21 +103,21 @@ func listComputeVirtualMachineSizes(ctx context.Context, d *plugin.QueryData, h 
 		return nil, err
 	}
 
-	session.ClientOptions.APIVersion = "2024-07-01"
+	// The session is cached and shared, so set the API version on a copy of its options.
+	clientOptions := *session.ClientOptions
+	clientOptions.APIVersion = "2024-07-01"
 
-	clientFactory, err := armcompute.NewVirtualMachineSizesClient(session.SubscriptionID, session.Cred, session.ClientOptions)
+	clientFactory, err := armcompute.NewVirtualMachineSizesClient(session.SubscriptionID, session.Cred, &clientOptions)
 	if err != nil {
 		return nil, err
 	}
-
-
 
 	pager := clientFactory.NewListPager(*locationDetails.Name, &armcompute.VirtualMachineSizesClientListOptions{})
 	for pager.More() {
 
 		// Apply rate limiting
 		d.WaitForListRateLimit(ctx)
-		
+
 		page, err := pager.NextPage(ctx)
 		if err != nil {
 			// In Azure, resource providers are services that allow you to interact with resources (like virtual machines).

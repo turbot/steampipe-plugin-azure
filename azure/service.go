@@ -58,6 +58,9 @@ type Session struct {
 4. Federated token (OIDC)
 5. Managed identity
 6. CLI
+
+The session is kept in the connection cache, so every caller shares it: copy
+ClientOptions before changing a field of it.
 */
 func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *SessionNew, err error) {
 	logger := plugin.Logger(ctx)
@@ -142,16 +145,11 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 	// - SDK issue reference: https://github.com/Azure/azure-sdk-for-go/issues/20293
 	// - Azure announcement: https://learn.microsoft.com/en-us/previous-versions/azure/germany/germany-welcome
 	var cred azcore.TokenCredential
-	var cloudConfiguration cloud.Configuration
-	switch environment {
-	case "AZURECHINACLOUD":
-		cloudConfiguration = cloud.AzureChina
-	case "AZUREUSGOVERNMENTCLOUD":
-		cloudConfiguration = cloud.AzureGovernment
-	default:
-		cloudConfiguration = cloud.AzurePublic
-	}
+	cloudConfiguration := cloudConfigurationFromName(environment)
 	clientOptions := policy.ClientOptions{ClientOptions: cloudPolicy.ClientOptions{Cloud: cloudConfiguration}}
+	// The credentials sign in at the cloud's login host, login.microsoftonline.com
+	// only for Azure public.
+	credentialOptions := cloudPolicy.ClientOptions{Cloud: cloudConfiguration}
 
 	// Retry policy
 	retryRules := getRetryRules(d.Connection)
@@ -165,7 +163,7 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 			tenantID,
 			clientID,
 			clientSecret,
-			nil,
+			&azidentity.ClientSecretCredentialOptions{ClientOptions: credentialOptions},
 		)
 		if err != nil {
 			logger.Error("GetNewSessionUpdated", "client_secret_credential_error", err)
@@ -189,7 +187,7 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 			clientID,
 			certs,
 			key,
-			nil,
+			&azidentity.ClientCertificateCredentialOptions{ClientOptions: credentialOptions},
 		)
 		if err != nil {
 			logger.Error("GetNewSessionUpdated", "client_certificate_credential_error", err)
@@ -201,14 +199,15 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 			clientID,
 			username,
 			password,
-			nil,
+			//nolint:staticcheck // SA1019: the type is deprecated with the credential, which the plugin still offers
+			&azidentity.UsernamePasswordCredentialOptions{ClientOptions: credentialOptions},
 		)
 		if err != nil {
 			logger.Error("GetNewSessionUpdated", "username_password_credential_error", err)
 			return nil, err
 		}
 	} else if tenantID != "" && subscriptionID != "" && clientID != "" && (federatedToken != "" || federatedTokenFile != "") { // OIDC federated identity authentication
-		cred, err = newFederatedTokenCredential(tenantID, clientID, federatedToken, federatedTokenFile)
+		cred, err = newFederatedTokenCredential(tenantID, clientID, federatedToken, federatedTokenFile, credentialOptions)
 		if err != nil {
 			logger.Error("GetNewSessionUpdated", "federated_token_credential_error", err)
 			return nil, err
@@ -244,7 +243,26 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 		ClientOptions:  &clientOptions,
 	}
 
-	return sess, err
+	if err := d.ConnectionCache.Set(ctx, cacheKey, sess); err != nil {
+		logger.Warn("GetNewSessionUpdated", "cache_key", cacheKey, "error", err)
+	}
+
+	return sess, nil
+}
+
+// cloudConfigurationFromName returns the cloud of an Azure environment name,
+// matched case-insensitively so the connection's AZURECHINACLOUD and
+// go-autorest's AzureChinaCloud agree. Azure Germany was folded into the
+// global cloud, so it, an empty name and any unknown name are Azure public.
+func cloudConfigurationFromName(name string) cloud.Configuration {
+	switch strings.ToUpper(name) {
+	case "AZURECHINACLOUD":
+		return cloud.AzureChina
+	case "AZUREUSGOVERNMENTCLOUD":
+		return cloud.AzureGovernment
+	default:
+		return cloud.AzurePublic
+	}
 }
 
 // getSubscriptionIDFromCLINew executes Azure CLI to get the subscription ID.
@@ -383,13 +401,14 @@ func (a *azcoreTokenAuthorizer) WithAuthorization() autorest.PrepareDecorator {
 // newFederatedTokenCredential creates an azidentity.ClientAssertionCredential
 // from either an inline federated token or a file containing the token, as
 // configured by federated_token or federated_token_file respectively. The token
-// is sent to Entra ID as the OAuth 2.0 client_assertion parameter.
-func newFederatedTokenCredential(tenantID, clientID, token, tokenFile string) (azcore.TokenCredential, error) {
+// is sent to Entra ID as the OAuth 2.0 client_assertion parameter, at the
+// login host of the cloud in options.
+func newFederatedTokenCredential(tenantID, clientID, token, tokenFile string, options cloudPolicy.ClientOptions) (azcore.TokenCredential, error) {
 	return azidentity.NewClientAssertionCredential(
 		tenantID,
 		clientID,
 		federatedTokenGetter(token, tokenFile),
-		nil,
+		&azidentity.ClientAssertionCredentialOptions{ClientOptions: options},
 	)
 }
 
@@ -598,7 +617,8 @@ func GetNewSession(ctx context.Context, d *plugin.QueryData, tokenAudience strin
 		federatedToken := settings.Values[settingFederatedToken]
 		federatedTokenFile := settings.Values[settingFederatedTokenFile]
 
-		cred, err := newFederatedTokenCredential(tenantID, clientID, federatedToken, federatedTokenFile)
+		cred, err := newFederatedTokenCredential(tenantID, clientID, federatedToken, federatedTokenFile,
+			cloudPolicy.ClientOptions{Cloud: cloudConfigurationFromName(settings.Environment.Name)})
 		if err != nil {
 			logger.Error("GetNewSession", "oidc_credential_error", err)
 			return nil, err
