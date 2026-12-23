@@ -352,7 +352,7 @@ connection "azure_oidc" {
 
 If no credentials are specified and the SDK environment variables are not set, the plugin will use the active credentials from the Azure CLI. You can run `az login` to set up these credentials.
 
-- `subscription_id`: Specifies the subscription to connect to. If not set, use the subscription ID set in the Azure CLI (`az account show`)
+- `subscription_id`: Specifies the subscription to connect to. If not set, use the subscription ID set in the Azure CLI (`az account show`). The subscription can be in any tenant you are logged in to (`az account list`), it doesn't need to be the default subscription.
 
 ```hcl
 connection "azure" {

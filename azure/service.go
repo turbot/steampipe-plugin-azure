@@ -23,10 +23,9 @@ import (
 	cloudPolicy "github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/go-autorest/autorest"
+	"github.com/Azure/go-autorest/autorest/adal"
 	"github.com/Azure/go-autorest/autorest/azure"
 	"github.com/Azure/go-autorest/autorest/azure/auth"
-	"github.com/Azure/go-autorest/autorest/azure/cli"
-	"github.com/turbot/go-kit/types"
 	"github.com/turbot/steampipe-plugin-sdk/v6/plugin"
 )
 
@@ -224,7 +223,7 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 			return nil, err
 		}
 	} else { // CLI Authentication
-		cred, err = azidentity.NewAzureCLICredential(nil)
+		cred, err = newCLICredential(subscriptionID, tenantID)
 		if err != nil {
 			logger.Error("GetNewSessionUpdated", "cli_credential_error", err)
 			return nil, err
@@ -245,6 +244,20 @@ func GetNewSessionUpdated(ctx context.Context, d *plugin.QueryData) (session *Se
 	}
 
 	return sess, err
+}
+
+// newCLICredential returns a credential that gets its tokens from the Azure CLI
+// for the tenant of the given subscription, or for the given tenant if there is
+// no subscription. The CLI doesn't accept both. If neither is set, it uses its
+// default subscription.
+func newCLICredential(subscriptionID, tenantID string) (azcore.TokenCredential, error) {
+	if subscriptionID != "" {
+		tenantID = ""
+	}
+	return azidentity.NewAzureCLICredential(&azidentity.AzureCLICredentialOptions{
+		Subscription: subscriptionID,
+		TenantID:     tenantID,
+	})
 }
 
 // getSubscriptionIDFromCLINew executes Azure CLI to get the subscription ID.
@@ -293,7 +306,9 @@ type subscription struct {
 
 // https://github.com/Azure/go-autorest/blob/3fb5326fea196cd5af02cf105ca246a0fba59021/autorest/azure/cli/token.go#L126
 // NewAuthorizerFromCLIWithResource creates an Authorizer configured from Azure CLI 2.0 for local development scenarios.
-func getSubscriptionFromCLI(resource string) (*subscription, error) {
+//
+// If subscriptionID is empty, the default subscription of the CLI is used.
+func getSubscriptionFromCLI(resource, subscriptionID string) (*subscription, error) {
 	// This is the path that a developer can set to tell this class what the install path for Azure CLI is.
 	const azureCLIPath = "AzureCLIPath"
 
@@ -326,6 +341,9 @@ func getSubscriptionFromCLI(resource string) (*subscription, error) {
 		cliCmd.Env = append(cliCmd.Env, fmt.Sprintf("PATH=%s:%s", os.Getenv(azureCLIPath), azureCLIDefaultPath))
 	}
 	cliCmd.Args = append(cliCmd.Args, "account", "get-access-token", "-o", "json", "--resource", resource)
+	if subscriptionID != "" {
+		cliCmd.Args = append(cliCmd.Args, "--subscription", subscriptionID)
+	}
 
 	var stderr bytes.Buffer
 	cliCmd.Stderr = &stderr
@@ -571,25 +589,28 @@ func GetNewSession(ctx context.Context, d *plugin.QueryData, tokenAudience strin
 	// Get the subscription ID and tenant ID for "GRAPH" token audience
 	case "CLI":
 		logger.Trace("Getting token for authorizer from Azure CLI")
-		token, err := cli.GetTokenFromCLI(resource)
+		cred, err := newCLICredential(subscriptionID, tenantID)
 		if err != nil {
-			logger.Error("GetNewSession", "get_token_from_cli_error", err)
+			logger.Error("GetNewSession", "cli_credential_error", err)
 			return nil, err
 		}
 
-		adalToken, err := token.ToADALToken()
-		expiresOn = types.Time(adalToken.Expires())
-		logger.Trace("GetNewSession", "Getting token for authorizer from Azure CLI, expiresOn", expiresOn.Local())
-
+		// The credential runs the CLI for every token, so get one here and use it
+		// until the session expires. Without a deadline, it gives up after 10s.
+		tokenCtx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		token, err := cred.GetToken(tokenCtx, cloudPolicy.TokenRequestOptions{Scopes: []string{resource + "/.default"}})
 		if err != nil {
-			logger.Error("GetNewSession", "Get token from Azure CLI error", err)
+			logger.Error("GetNewSession", "get_token_from_cli_error", err)
 			// Check if the password was changed and the session token is stored in the system, or if the CLI is outdated
 			if strings.Contains(err.Error(), "invalid_grant") {
 				return nil, fmt.Errorf("ValidationError: The credential data used by the CLI has expired because you might have changed or reset the password. Please clear your browser's cookies and run 'az login'")
 			}
 			return nil, err
 		}
-		authorizer = autorest.NewBearerAuthorizer(&adalToken)
+		expiresOn = &token.ExpiresOn
+		logger.Trace("GetNewSession", "Getting token for authorizer from Azure CLI, expiresOn", expiresOn.Local())
+		authorizer = autorest.NewBearerAuthorizer(&adal.Token{AccessToken: token.Token})
 
 	case "OIDC":
 		logger.Trace("Creating authorizer from OIDC federated token credential")
@@ -615,12 +636,14 @@ func GetNewSession(ctx context.Context, d *plugin.QueryData, tokenAudience strin
 	// config or environment variables
 	if authMethod == "CLI" && (settings.Values[auth.SubscriptionID] == "" || settings.Values[auth.TenantID] == "") {
 		logger.Trace("Getting subscription ID and/or tenant ID from from Azure CLI")
-		subscription, err := getSubscriptionFromCLI(resource)
+		subscription, err := getSubscriptionFromCLI(resource, subscriptionID)
 		if err != nil {
 			logger.Error("GetNewSession", "getSubscriptionFromCLI error", err)
 			return nil, err
 		}
-		tenantID = subscription.TenantID
+		if tenantID == "" {
+			tenantID = subscription.TenantID
+		}
 
 		// Subscription ID set in config file or environment variable takes
 		// precedence over the subscription ID set in the CLI
