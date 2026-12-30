@@ -229,3 +229,29 @@ from
   json_each(json_extract(a.restore_parameters, '$.databasesToRestore')) as d,
   json_each(json_extract(d.value, '$.collectionNames')) as c;
 ```
+### List database accounts still set to a minimum TLS version below 1.2
+Find accounts whose minimum TLS setting is still TLS 1.0 or 1.1. The service has enforced at least TLS 1.2 since August 2025, so these settings are stale and worth updating to Tls12.
+
+```sql+postgres
+select
+  name,
+  resource_group,
+  region,
+  minimal_tls_version
+from
+  azure_cosmosdb_account
+where
+  minimal_tls_version in ('Tls', 'Tls11');
+```
+
+```sql+sqlite
+select
+  name,
+  resource_group,
+  region,
+  minimal_tls_version
+from
+  azure_cosmosdb_account
+where
+  minimal_tls_version in ('Tls', 'Tls11');
+```
