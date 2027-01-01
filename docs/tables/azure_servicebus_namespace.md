@@ -222,3 +222,29 @@ from
   azure_servicebus_namespace as n,
   json_each(n.authorization_rules) as r;
 ```
+### List namespaces whose minimum TLS version is below 1.3
+Hybrid post-quantum key exchange needs TLS 1.3. The service now enforces at least TLS 1.2, so a namespace still set to 1.0 or 1.1 reports 1.2.
+
+```sql+postgres
+select
+  name,
+  resource_group,
+  region,
+  minimum_tls_version
+from
+  azure_servicebus_namespace
+where
+  minimum_tls_version is distinct from '1.3';
+```
+
+```sql+sqlite
+select
+  name,
+  resource_group,
+  region,
+  minimum_tls_version
+from
+  azure_servicebus_namespace
+where
+  minimum_tls_version is not '1.3';
+```
